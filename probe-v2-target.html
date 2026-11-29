@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Probe v2 Target (Inside *.pages.dev Iframe)</title>
+</head>
+<body>
+  <div id="out">probe-v2-target running...</div>
+  <canvas id="c" width="16" height="16"></canvas>
+  <script type="module">
+    const checks = {
+      webgl: false,
+      localStorage: false,
+      fetchHealth: false,
+      fetchHealthStatus: 0,
+      fetchPreflight: false,
+      fetchPreflightStatus: 0,
+      error: null,
+    };
+
+    try {
+      const canvas = document.getElementById('c');
+      const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+      checks.webgl = Boolean(gl);
+    } catch (e) {
+      checks.error = String(e);
+    }
+
+    try {
+      const key = '__probe_v2_ls__';
+      localStorage.setItem(key, '1');
+      checks.localStorage = localStorage.getItem(key) === '1';
+      localStorage.removeItem(key);
+    } catch {
+      checks.localStorage = false;
+    }
+
+    try {
+      const r1 = await fetch('https://muse-teamwork-v2-hub.muse-teamwork-v2.workers.dev/health', { cache: 'no-store' });
+      checks.fetchHealthStatus = r1.status;
+      checks.fetchHealth = r1.status === 200;
+    } catch (e) {
+      checks.error = (checks.error ? checks.error + '; ' : '') + 'health:' + String(e);
+    }
+
+    try {
+      const r2 = await fetch('https://muse-teamwork-v2-hub.muse-teamwork-v2.workers.dev/api/v2/board-lite', {
+        headers: { 'X-Boss-Pin': '0000' },
+        cache: 'no-store',
+      });
+      checks.fetchPreflightStatus = r2.status;
+      checks.fetchPreflight = r2.status === 401;
+    } catch (e) {
+      checks.error = (checks.error ? checks.error + '; ' : '') + 'preflight:' + String(e);
+    }
+
+    document.getElementById('out').textContent = JSON.stringify(checks);
+    parent.postMessage({ type: 'probe-v2-target-ok', checks }, '*');
+  </script>
+</body>
+</html>
