@@ -69,9 +69,14 @@
 .vp3d-dialog label{display:block;margin-bottom:10px;font-weight:600}\r
 .vp3d-dialog input{display:block;width:100%;margin-top:4px;padding:8px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}\r
 .vp3d-dialog .vp3d-actions{justify-content:flex-end}\r
-.vp3d-space{border-radius:16px;overflow:hidden;background:var(--bg)}\r
-.vp3d-space .vp3d-office{margin:8px}\r
-.vp3d-space .vp3d-roster{padding:0 8px 8px}\r
+.vp3d-app{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;background:var(--bg)}\r
+.vp3d-app .vp3d-main{flex:1 1 auto}\r
+.vp3d-app .vp3d-office{flex:1 1 auto;display:flex;flex-direction:column}\r
+.vp3d-app .vp3d-viewport{flex:1 1 auto;height:auto;min-height:320px}\r
+.vp3d-space{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;overflow:hidden;background:var(--bg)}\r
+.vp3d-space .vp3d-office{flex:1 1 auto;display:flex;flex-direction:column;margin:8px}\r
+.vp3d-space .vp3d-viewport{flex:1 1 auto;height:auto;min-height:320px}\r
+.vp3d-space .vp3d-roster{flex:0 0 auto;padding:0 8px 10px}\r
 @media (min-width:720px){\r
   .vp3d-zones{grid-template-columns:repeat(2,minmax(0,1fr))}\r
   .vp3d-cols{grid-template-columns:repeat(4,minmax(0,1fr))}\r

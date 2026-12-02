@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { renderDrawer } from '../src/ui-parts.js';
 
 function withFakeDom(fn) {
@@ -82,4 +85,11 @@ test('renderDrawer hides and clears element when agent is null', () => {
     assert.equal(el.hidden, true);
     assert.deepEqual(el.children, []);
   });
+});
+
+test('styles.css uses full-height flex layout for Space S8 and PWA', () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const css = readFileSync(join(root, 'styles.css'), 'utf8');
+  assert.match(css, /\.vp3d-space\{[^}]*display:flex;flex-direction:column[^}]*min-height:100dvh/);
+  assert.match(css, /\.vp3d-space \.vp3d-viewport\{[^}]*flex:1 1 auto;height:auto/);
 });

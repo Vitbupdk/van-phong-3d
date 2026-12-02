@@ -69,9 +69,14 @@
 .vp3d-dialog label{display:block;margin-bottom:10px;font-weight:600}
 .vp3d-dialog input{display:block;width:100%;margin-top:4px;padding:8px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}
 .vp3d-dialog .vp3d-actions{justify-content:flex-end}
-.vp3d-space{border-radius:16px;overflow:hidden;background:var(--bg)}
-.vp3d-space .vp3d-office{margin:8px}
-.vp3d-space .vp3d-roster{padding:0 8px 8px}
+.vp3d-app{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;background:var(--bg)}
+.vp3d-app .vp3d-main{flex:1 1 auto}
+.vp3d-app .vp3d-office{flex:1 1 auto;display:flex;flex-direction:column}
+.vp3d-app .vp3d-viewport{flex:1 1 auto;height:auto;min-height:320px}
+.vp3d-space{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;overflow:hidden;background:var(--bg)}
+.vp3d-space .vp3d-office{flex:1 1 auto;display:flex;flex-direction:column;margin:8px}
+.vp3d-space .vp3d-viewport{flex:1 1 auto;height:auto;min-height:320px}
+.vp3d-space .vp3d-roster{flex:0 0 auto;padding:0 8px 10px}
 @media (min-width:720px){
   .vp3d-zones{grid-template-columns:repeat(2,minmax(0,1fr))}
   .vp3d-cols{grid-template-columns:repeat(4,minmax(0,1fr))}
