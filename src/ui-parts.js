@@ -45,7 +45,8 @@ export function renderDrawer(el, agent, { manifest, mode, onClose } = {}) {
   el.hidden = !agent;
   if (!agent) return el.replaceChildren();
   const row = (k, ...v) => h('div', { class: 'vp3d-row' }, h('dt', null, k), h('dd', null, ...v));
-  el.replaceChildren(
+  const link = mode === 'boss' ? tgLink(agent.tgUrl, 'Mở thẻ Telegram') : null;
+  el.replaceChildren(...[
     h('button', { type: 'button', class: 'vp3d-close', 'aria-label': 'Đóng', onclick: onClose }, '×'),
     h('div', { class: 'vp3d-drawer-head' },
       portrait(agent, manifest, 'vp3d-drawer-img'),
@@ -56,6 +57,6 @@ export function renderDrawer(el, agent, { manifest, mode, onClose } = {}) {
       row('Task', agent.active_task_id ? `#${agent.active_task_id}` : '—', ' ', taskBadge(agent.verified_state)),
       agent.active_task_title ? row('Tiêu đề', agent.active_task_title) : null,
       agent.active_task_status ? row('Cột', COLUMN_LABELS[agent.active_task_status] || agent.active_task_status) : null),
-    mode === 'boss' ? tgLink(agent.tgUrl, 'Mở thẻ Telegram') : null,
-  );
+    link,
+  ].filter(Boolean));
 }
