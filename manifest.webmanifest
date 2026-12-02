@@ -1,0 +1,13 @@
+{
+  "name": "Văn phòng 3D · 7 Muse",
+  "short_name": "VP3D",
+  "description": "Văn phòng 3D theo dõi đội 7 Muse (board-public / board-lite).",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f1f5f9",
+  "theme_color": "#0f172a",
+  "lang": "vi",
+  "icons": [{ "src": "./assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

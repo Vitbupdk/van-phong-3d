@@ -1,0 +1,17 @@
+{
+  "name": "van-phong-3d",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Văn phòng 3D cho đội 7 Muse — PWA + Space S8 classic embed (Three.js 0.187.0).",
+  "scripts": {
+    "vendor:three": "node scripts/vendor-three.mjs",
+    "build": "node scripts/build-bundles.mjs",
+    "check:budget": "node scripts/check-budget.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "three": "0.187.0"
+  }
+}
