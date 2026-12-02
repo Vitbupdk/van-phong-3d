@@ -7,7 +7,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const UI_BUDGET_BYTES = 102_400;
 export const BUNDLES = ['dist/probe-3d-s8.bundle.js', 'dist/vp3d-space.bundle.js'];
 export const LEGACY_FILES = [
-  'CLAUDE.local.md',
   'probe-350-target.html', 'probe-350-target.js', 'probe-350-target.png',
   'probe-v2-target.html', 'probe-v2-target.js', 'probe-v2-target.png',
 ];
