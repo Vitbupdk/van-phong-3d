@@ -159,7 +159,8 @@ test('Cloudflare Pages config and standalone zero-Three.js lite.html are present
   assert.match(headers, /X-Content-Type-Options:\s*nosniff/);
   assert.match(headers, /Referrer-Policy:\s*no-referrer/);
   assert.match(headers, /Content-Security-Policy:/);
-  assert.match(redirects, /\/lite\s+\/lite\.html\s+200/);
+  assert.match(redirects, /\/d1\s+\/lite\s+302/);
+  assert.doesNotMatch(redirects, /^\/lite\s+\/lite\.html/m, 'avoid Cloudflare Pages pretty-URL 308 loop');
   assert.match(wrangler, /pages_build_output_dir\s*=\s*"\.pages-dist"/);
   assert.doesNotMatch(wrangler, /^\s*(account_id|secret|token|api_token)\s*=/im);
   assert.doesNotMatch(lite, /three\.module\.js|scene3d\.js|importmap/i, 'lite.html must not load Three.js');

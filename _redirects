@@ -1,3 +1,2 @@
-# Short URLs for standalone zero-Three.js D1-lite mobile view
-/lite  /lite.html  200
-/d1    /lite.html  200
+# Cloudflare Pages natively serves lite.html at /lite (pretty URLs); rewriting /lite -> /lite.html loops 308.
+/d1  /lite  302
