@@ -45,7 +45,11 @@ export function mount(target, options = {}) {
   let selectedId = null;
   let error = '';
   let step = 0;
-  const view = createOfficeView({ root: office, view: options.view || '3d', perf: options.perf === true, onSelectAgent: (id) => select(id) });
+  const view = createOfficeView({
+    root: office, view: options.view || '3d', perf: options.perf === true,
+    timeMode: options.timeMode || 'auto', camPreset: options.camPreset || 'wide',
+    eventMode: options.eventMode || 'chat', onSelectAgent: (id) => select(id),
+  });
 
   function render() {
     if (raw) data = normalizeBoardData(raw, { mode: 'public' });

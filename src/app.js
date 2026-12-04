@@ -26,6 +26,7 @@ const qsView = params.get('mode') || params.get('view');
 const startView = VIEWS.includes(qsView) ? qsView : VIEWS.includes(store.get(LS.view)) ? store.get(LS.view) : '3d';
 const initTime = params.get('time') || 'auto';
 const initCam = params.get('cam') || 'wide';
+const initEvent = params.get('event') || 'chat';
 let scenario = Math.max(0, Math.min(DEMO_SCENARIO_COUNT - 1, Number(params.get('step')) || 0));
 let cycling = params.get('cycle') !== '0';
 
@@ -42,6 +43,7 @@ const view = createOfficeView({
   perf: params.get('perf') === '1',
   timeMode: initTime,
   camPreset: initCam,
+  eventMode: initEvent,
   manifest,
   onSelectAgent: (id) => select(id),
   onViewChange: (v, reason) => {
@@ -52,13 +54,20 @@ const view = createOfficeView({
 
 const sourceMode = () => (!forceDemo && store.get(LS.key) && store.get(LS.api) ? 'public' : 'demo');
 
+const EVT_CYCLE = ['chat', 'highfive', 'work', 'qafail'];
+let evTick = Math.max(0, EVT_CYCLE.indexOf(initEvent));
+function advanceDemo() {
+  scenario = (scenario + 1) % DEMO_SCENARIO_COUNT;
+  evTick = (evTick + 1) % EVT_CYCLE.length;
+  view.setEventMode(EVT_CYCLE[evTick], false);
+}
 async function load(advance = false) {
   const want = sourceMode();
   try {
     if (want === 'public') {
       raw = await fetchOfficePublic(store.get(LS.api), store.get(LS.key));
     } else {
-      if (advance && cycling) scenario = (scenario + 1) % DEMO_SCENARIO_COUNT;
+      if (advance && cycling) advanceDemo();
       raw = createDemoOfficeSnapshot(scenario);
     }
     source = want;
@@ -111,7 +120,7 @@ for (const b of document.querySelectorAll('[data-view]')) {
   b.addEventListener('click', () => { store.set(LS.view, b.dataset.view); view.setView(b.dataset.view); });
 }
 $('cycleBtn').addEventListener('click', () => { cycling = !cycling; render(); });
-$('nextBtn').addEventListener('click', () => { scenario = (scenario + 1) % DEMO_SCENARIO_COUNT; raw = createDemoOfficeSnapshot(scenario); render(); });
+$('nextBtn').addEventListener('click', () => { advanceDemo(); raw = createDemoOfficeSnapshot(scenario); render(); });
 $('refreshBtn').addEventListener('click', () => load(false));
 
 const dlg = $('authDialog');
@@ -145,7 +154,8 @@ fetch('./assets/avatars/manifest.json', { cache: 'no-cache' })
 
 window.__VP3D_APP__ = {
   getMetrics: () => view.getMetrics(),
-  setTimeMode: (m) => view.setTimeMode(m),
+  setTimeMode: (m, instant = true) => view.setTimeMode(m, instant),
+  setEventMode: (ev, instant = true) => view.setEventMode(ev, instant),
   setCameraPreset: (p, instant = true) => view.setCameraPreset(p, instant),
   focusAgent: (id, instant = true) => view.focusAgent(id, instant),
   setScenario: (i) => { scenario = ((Number(i) || 0) % DEMO_SCENARIO_COUNT + DEMO_SCENARIO_COUNT) % DEMO_SCENARIO_COUNT; raw = createDemoOfficeSnapshot(scenario); render(); },
