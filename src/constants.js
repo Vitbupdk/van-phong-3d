@@ -1,9 +1,11 @@
-export const VERSION = '0.3.0-next.m1';
+export const VERSION = '0.4.0-next.m2';
 export const THREE_VERSION = '0.187.0';
 export const DEFAULT_HUB_URL = 'https://muse-teamwork-v2-hub.muse-teamwork-v2.workers.dev';
 export const DEFAULT_OFFICE_API = '/public/office';
 export const POLL_PUBLIC_MS = 30_000;
 export const POLL_BOSS_MS = 30_000;
+export const OFFICE_CACHE_TTL_MS = 20_000;
+export const OFFICE_TIMEOUT_MS = 10_000;
 export const DEMO_ROTATE_MS = 5500;
 export const STALE_THRESHOLD_SEC = 180;
 export const OFFLINE_THRESHOLD_SEC = 300;

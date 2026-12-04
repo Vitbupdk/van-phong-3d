@@ -1,0 +1,6 @@
+# Cloudflare Pages static project configuration (free tier, read-only PWA + D1-lite).
+# Do NOT put account_id, OFFICE_VIEW_KEY, or secrets here.
+# Run `npm run build:pages` first, then `npx wrangler pages deploy .pages-dist --project-name=van-phong-3d`.
+name = "van-phong-3d"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = ".pages-dist"

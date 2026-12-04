@@ -16,8 +16,15 @@ export const portrait = (agent, manifest, cls = 'vp3d-portrait') =>
   h('img', { class: cls, src: resolveAvatarSrc(agent.agent_id, manifest), alt: '', width: 40, height: 40, loading: 'lazy', decoding: 'async' });
 
 export function renderStale(el, data) {
-  el.hidden = !data?.stale;
-  if (data?.stale) el.textContent = `Dữ liệu đã cũ (${formatAge(data.dataAgeSec)}) — kiểm tra kết nối lõi NEXT.`;
+  const off = Boolean(data?.disconnected);
+  el.hidden = !(off || data?.stale);
+  el.classList?.toggle?.('is-offline', off);
+  if (off) {
+    const tail = data.generated_at > 0 ? `đang hiển thị trạng thái cũ (${formatAge(data.dataAgeSec)} trước).` : 'chưa có dữ liệu thật đã lưu.';
+    el.textContent = `⚠ Mất kết nối${data.error ? ` (${data.error})` : ''} — ${tail}`;
+  } else if (data?.stale) {
+    el.textContent = `Dữ liệu đã cũ (${formatAge(data.dataAgeSec)}) — kiểm tra kết nối lõi NEXT.`;
+  }
 }
 
 export function renderAndon(el, data) {

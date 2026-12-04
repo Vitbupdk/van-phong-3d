@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  isBoardStale, buildBoardScriptUrl, createDemoOfficeSnapshot, DEMO_SCENARIO_COUNT,
-  normalizeBoardData, createPoller,
+  isBoardStale, buildBoardScriptUrl, buildOfficeUrl, sanitizeOfficePayload,
+  fetchOfficePublic, createOfficeClient, formatOfficeError,
+  createDemoOfficeSnapshot, DEMO_SCENARIO_COUNT, normalizeBoardData, createPoller,
 } from '../src/data-adapter.js';
 import {
   DEFAULT_HUB_URL, NEXT_ROSTER, AGENT_STATES, ZONE_ORDER,
-  POLL_PUBLIC_MS, STALE_THRESHOLD_SEC, OFFLINE_THRESHOLD_SEC,
+  POLL_PUBLIC_MS, OFFICE_CACHE_TTL_MS, STALE_THRESHOLD_SEC, OFFLINE_THRESHOLD_SEC,
 } from '../src/constants.js';
 
 const NOW = 1_800_000_000;
@@ -129,4 +130,174 @@ test('createPoller stops while hidden and resumes when visible', async () => {
   p.stop();
   assert.equal(p.hasTimer(), false);
   assert.equal(listeners.visibilitychange, undefined);
+});
+
+test('buildOfficeUrl normalizes origin and rejects unsafe schemes', () => {
+  assert.equal(buildOfficeUrl('https://core.example/'), 'https://core.example/public/office');
+  assert.equal(buildOfficeUrl('https://core.example/public/office'), 'https://core.example/public/office');
+  assert.equal(buildOfficeUrl('/public/office'), '/public/office');
+  assert.throws(() => buildOfficeUrl('javascript:alert(1)'));
+  assert.throws(() => buildOfficeUrl('file:///etc/passwd'));
+});
+
+test('sanitizeOfficePayload drops all task content, prompts, files, secrets & tgUrl', () => {
+  const dirty = {
+    version: 'next-1', at: NOW * 1000, secret: 'TOP_SECRET',
+    agents: [
+      { id: 'Bep', role: 'coord', state: 'working', taskRef: 'T-12', step: 'plan', prompt: 'DO NOT LEAK', lastSeen: NOW * 1000 },
+      { id: 'U', role: 'maker', state: 'INVALID_STATE', taskRef: 'full sentence task body leak', lastSeen: NOW * 1000 },
+    ],
+    nodes: [{ id: 'pc', state: 'ok', lastSeen: NOW * 1000, ip: '10.0.0.1' }],
+    tasks: [
+      { ref: 'T-12', kind: 'EXT', stage: 'maker', owner: 'Bep', qa: 'QA', title: 'Secret task title', body: 'Secret body', content: 'Leak', files: ['a.js'], tgUrl: 'https://t.me/c/1/2', updatedAt: NOW * 1000 },
+      { ref: 'not a valid ref with spaces', kind: 'RES', stage: 'qa' },
+    ],
+    alerts: [{ kind: 'qa_fail', target: 'QA', detail: 'stack trace leak', since: NOW * 1000 }],
+  };
+  const clean = sanitizeOfficePayload(dirty);
+  const dump = JSON.stringify(clean);
+  assert.doesNotMatch(dump, /TOP_SECRET|DO NOT LEAK|Secret task|Secret body|stack trace|10\.0\.0\.1|t\.me|a\.js/);
+  assert.equal(clean.agents[0].taskRef, 'T-12');
+  assert.equal(clean.agents[1].state, 'offline');
+  assert.equal(clean.agents[1].taskRef, null);
+  assert.equal(clean.tasks.length, 1);
+  assert.deepEqual(Object.keys(clean.tasks[0]).sort(), ['kind', 'owner', 'qa', 'ref', 'stage', 'updatedAt']);
+});
+
+test('createDemoOfficeSnapshot matches GET /public/office canonical schema 1:1', () => {
+  for (let i = 0; i < DEMO_SCENARIO_COUNT; i++) {
+    const snap = createDemoOfficeSnapshot(i, NOW);
+    assert.deepEqual(sanitizeOfficePayload(snap), snap, `scenario ${i} conforms strictly to schema`);
+  }
+});
+
+test('fetchOfficePublic sends X-Office-Key header (or ?k=), omits credentials, supports 304 ETag', async () => {
+  const calls = [];
+  const fakeFetch = async (url, init) => {
+    calls.push({ url, init });
+    if (init.headers['If-None-Match'] === '"v1"') return { status: 304, ok: false, headers: new Map([['etag', '"v1"']]) };
+    return {
+      status: 200, ok: true, headers: new Map([['etag', '"v1"']]),
+      json: async () => createDemoOfficeSnapshot(0, NOW),
+    };
+  };
+  const r1 = await fetchOfficePublic('https://core.example', 'view-key-demo', { fetchImpl: fakeFetch });
+  assert.equal(r1.status, 200);
+  assert.equal(r1.etag, '"v1"');
+  assert.equal(calls[0].url, 'https://core.example/public/office');
+  assert.equal(calls[0].init.method, 'GET');
+  assert.equal(calls[0].init.credentials, 'omit');
+  assert.equal(calls[0].init.referrerPolicy, 'no-referrer');
+  assert.equal(calls[0].init.headers['X-Office-Key'], 'view-key-demo');
+  assert.ok(!calls[0].url.includes('view-key-demo'), 'header mode never leaks key into URL');
+
+  const r2 = await fetchOfficePublic('https://core.example', 'view-key-demo', { etag: '"v1"', fetchImpl: fakeFetch });
+  assert.equal(r2.notModified, true);
+  assert.equal(r2.status, 304);
+
+  await fetchOfficePublic('https://core.example', 'k&1', { fetchImpl: fakeFetch, authMode: 'query' });
+  assert.equal(calls[2].url, 'https://core.example/public/office?k=k%261');
+});
+
+test('createOfficeClient auto-switches demo<->live, caches 15-30s without storing key, falls back with disconnected flag on error', async () => {
+  assert.ok(OFFICE_CACHE_TTL_MS >= 15_000 && OFFICE_CACHE_TTL_MS <= 30_000);
+  const memStore = new Map();
+  const storage = { getItem: (k) => memStore.get(k) ?? null, setItem: (k, v) => memStore.set(k, v), removeItem: (k) => memStore.delete(k) };
+  let cfg = { apiUrl: '', viewKey: '', forceDemo: false };
+  let clock = NOW * 1000;
+  let netMode = 'ok';
+  let fetches = 0;
+  const fakeFetch = async (_u, init) => {
+    fetches += 1;
+    if (netMode === 'down') throw new TypeError('Failed to fetch');
+    if (netMode === '503') return { status: 503, ok: false, headers: new Map() };
+    if (netMode === '304' && init.headers['If-None-Match'] === '"e1"') return { status: 304, ok: false, headers: new Map([['etag', '"e1"']]) };
+    return {
+      status: 200, ok: true, headers: new Map([['etag', '"e1"']]),
+      json: async () => ({
+        version: 'next-1', at: clock,
+        agents: [{ id: 'Bep', role: 'coord', state: 'working', taskRef: 'T-77', step: 'plan', lastSeen: clock, quota: 'ok' }],
+        nodes: [{ id: 'pc', state: 'ok', lastSeen: clock }],
+        tasks: [{ ref: 'T-77', kind: 'OPS', stage: 'maker', owner: 'Bep', qa: 'QA', title: 'LEAK_FORBIDDEN', updatedAt: clock }],
+        alerts: [],
+      }),
+    };
+  };
+
+  const cClampLow = createOfficeClient({ getConfig: () => cfg, cacheTtlMs: 3_000 });
+  const cClampHi = createOfficeClient({ getConfig: () => cfg, cacheTtlMs: 120_000 });
+  assert.equal(cClampLow.getTtlMs(), 15_000);
+  assert.equal(cClampHi.getTtlMs(), 30_000);
+
+  const client = createOfficeClient({ getConfig: () => cfg, storage, cacheTtlMs: 20_000, fetchImpl: fakeFetch, now: () => clock });
+  // 1. Missing URL/key -> demo
+  assert.equal(client.getMode(), 'demo');
+  const d = await client.load({ scenario: 0 });
+  assert.equal(d.source, 'demo');
+  assert.equal(fetches, 0);
+
+  // 2. Supply URL + key -> live fetch, sanitizes payload, NEVER saves key in cache
+  cfg = { apiUrl: 'https://core.example', viewKey: 'my-readonly-view-key', forceDemo: false };
+  assert.equal(client.getMode(), 'public');
+  const l1 = await client.load();
+  assert.equal(l1.source, 'public');
+  assert.equal(l1.fromCache, false);
+  assert.equal(l1.disconnected, false);
+  assert.equal(l1.raw.agents[0].taskRef, 'T-77');
+  assert.equal(fetches, 1);
+  const rawStored = memStore.get('vp3d.officeCache') || '';
+  assert.ok(!rawStored.includes('my-readonly-view-key'), 'viewKey must never be persisted inside cache');
+  assert.ok(!rawStored.includes('LEAK_FORBIDDEN'), 'task title must never be persisted inside cache');
+
+  // 3. Within 20s TTL -> cache hit, zero extra fetches
+  clock += 12_000;
+  const l2 = await client.load();
+  assert.equal(l2.fromCache, true);
+  assert.equal(l2.disconnected, false);
+  assert.equal(l2.cachedAgeSec, 12);
+  assert.equal(fetches, 1);
+
+  // 4. After 20s TTL with 304 Not Modified -> keeps snapshot fresh
+  clock += 10_000;
+  netMode = '304';
+  const l3 = await client.load();
+  assert.equal(l3.notModified, true);
+  assert.equal(l3.status, 304);
+  assert.equal(l3.disconnected, false);
+  assert.equal(fetches, 2);
+
+  // 5. Network failure after TTL -> keeps PREVIOUS live snapshot + disconnected=true
+  clock += 25_000;
+  netMode = 'down';
+  const l4 = await client.load();
+  assert.equal(l4.disconnected, true);
+  assert.equal(l4.fromCache, true);
+  assert.equal(l4.raw.agents[0].taskRef, 'T-77');
+  assert.match(l4.error, /Mất kết nối/);
+  assert.equal(fetches, 3);
+
+  // 6. Fresh client cold-starts offline using persisted localStorage cache!
+  const cold = createOfficeClient({ getConfig: () => cfg, storage, cacheTtlMs: 20_000, fetchImpl: fakeFetch, now: () => clock });
+  const l5 = await cold.load();
+  assert.equal(l5.disconnected, true);
+  assert.equal(l5.fromCache, true);
+  assert.equal(l5.raw.agents[0].taskRef, 'T-77');
+
+  // 7. New endpoint offline with no cache -> raw null + disconnected=true (never leaks previous endpoint)
+  cfg = { apiUrl: 'https://other.example', viewKey: 'my-readonly-view-key', forceDemo: false };
+  netMode = '503';
+  const l6 = await cold.load();
+  assert.equal(l6.disconnected, true);
+  assert.equal(l6.hasLiveData, false);
+  assert.equal(l6.raw, null);
+  assert.match(l6.error, /HTTP 503/);
+  assert.match(formatOfficeError({ status: 401 }), /401/);
+  assert.match(formatOfficeError({ name: 'AbortError' }), /thời gian chờ/);
+
+  // 8. Clear URL/key -> auto switches back to demo
+  cfg = { apiUrl: '', viewKey: '', forceDemo: false };
+  assert.equal(cold.getMode(), 'demo');
+  const back = await cold.load({ scenario: 2 });
+  assert.equal(back.source, 'demo');
+  assert.equal(back.disconnected, false);
 });

@@ -1,19 +1,18 @@
-// Stylized SVG portrait fallback + lightweight loading silhouette placeholder while GLB streams in.
-import * as THREE from 'three';
+// Stylized SVG portrait fallback + lightweight loading silhouette placeholder (Three.js injected by caller).
 import { ROSTER_BY_ID } from './constants.js';
 
 const hex = (v, d) => (/^#[0-9a-f]{3,8}$/i.test(String(v)) ? v : d);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 
 /** Lightweight placeholder silhouette displayed briefly before the rigged GLB avatar finishes loading. */
-export function createPlaceholderFigure(meta) {
-  const g = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({
+export function createPlaceholderFigure(meta, T) {
+  const g = new T.Group();
+  const mat = new T.MeshStandardMaterial({
     color: meta.color || '#94a3b8', roughness: 0.45, transparent: true, opacity: 0.55,
   });
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.52, 6, 12), mat);
+  const body = new T.Mesh(new T.CapsuleGeometry(0.18, 0.52, 6, 12), mat);
   body.position.y = 0.88;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), mat);
+  const head = new T.Mesh(new T.SphereGeometry(0.13, 12, 10), mat);
   head.position.y = 1.44;
   g.add(body, head);
   g.userData.dispose = () => { body.geometry.dispose(); head.geometry.dispose(); mat.dispose(); };

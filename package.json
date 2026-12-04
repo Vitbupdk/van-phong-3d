@@ -7,6 +7,7 @@
   "scripts": {
     "vendor:three": "node scripts/vendor-three.mjs",
     "build": "node scripts/build-bundles.mjs",
+    "build:pages": "node scripts/build-bundles.mjs && node scripts/stage-pages.mjs",
     "check:budget": "node scripts/check-budget.mjs",
     "test": "node --test tests/*.test.mjs"
   },

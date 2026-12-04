@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="referrer" content="no-referrer" />
+  <title>D1-lite · Đội NEXT (Chỉ đọc)</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="vp3d vp3d-app vp3d-lite-page">
+  <header class="vp3d-topbar">
+    <strong class="vp3d-brand">✦ D1-lite · NEXT</strong>
+    <span id="modeBadge" class="vp3d-pill">…</span>
+    <span id="status" class="vp3d-muted vp3d-status" aria-live="polite">Đang tải…</span>
+    <span class="vp3d-actions">
+      <a class="vp3d-btn" href="./index.html?view=3d">3D</a>
+      <button type="button" id="refreshBtn" class="vp3d-btn" aria-label="Làm mới">↻</button>
+      <button type="button" id="lockBtn" class="vp3d-btn">🔑 Kết nối</button>
+    </span>
+  </header>
+  <div id="stale" class="vp3d-stale" role="alert" hidden></div>
+  <div id="andon" class="vp3d-andon" hidden></div>
+  <main id="stage" aria-live="polite"></main>
+  <aside id="drawer" class="vp3d-drawer" hidden></aside>
+  <dialog id="authDialog" class="vp3d-dialog">
+    <form id="authForm" method="dialog">
+      <h2>Kết nối chỉ-đọc (D1-lite)</h2>
+      <label>API Endpoint (GET /public/office)
+        <input id="apiInput" type="url" placeholder="https://.../public/office" autocomplete="off" spellcheck="false" />
+      </label>
+      <label>Khóa xem chỉ-đọc (OFFICE_VIEW_KEY)
+        <input id="keyInput" type="password" autocomplete="off" spellcheck="false" />
+      </label>
+      <p class="vp3d-muted">Chỉ lưu trong localStorage máy này. Bỏ trống để chạy dữ liệu giả. Không nạp Three.js/3D.</p>
+      <div class="vp3d-actions">
+        <button type="button" id="authForget" class="vp3d-btn">Dùng DEMO</button>
+        <button type="button" id="authCancel" class="vp3d-btn">Huỷ</button>
+        <button type="submit" class="vp3d-btn is-primary">Lưu</button>
+      </div>
+    </form>
+  </dialog>
+  <script type="module">
+    // Standalone D1-lite entry for weak phones: loads zero Three.js / WebGL / GLB assets.
+    import { POLL_PUBLIC_MS, DEMO_ROTATE_MS, OFFICE_CACHE_TTL_MS, ROSTER_BY_ID } from './src/constants.js';
+    import { createOfficeClient, DEMO_SCENARIO_COUNT, normalizeBoardData, createPoller } from './src/data-adapter.js';
+    import { renderFallbackView } from './src/fallback-view.js';
+    import { renderStale, renderAndon, renderDrawer } from './src/ui-parts.js';
+    import { formatAge } from './src/perf-hud.js';
+
+    const LS = { key: 'vp3d.officeKey', api: 'vp3d.officeApi' };
+    const store = {
+      get: (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
+      set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch {} },
+      raw: () => { try { return localStorage; } catch { return null; } },
+    };
+    const $ = (id) => document.getElementById(id);
+    const params = new URLSearchParams(location.search);
+    let forceDemo = params.get('demo') === '1';
+    if (params.has('api') || params.has('k')) {
+      if (params.has('api')) store.set(LS.api, (params.get('api') || '').trim());
+      if (params.has('k')) { store.set(LS.key, (params.get('k') || '').trim()); params.delete('k'); }
+      const qs = params.toString();
+      history.replaceState(null, '', `${location.pathname}${qs ? `?${qs}` : ''}${location.hash}`);
+    }
+    let scenario = Math.max(0, Math.min(DEMO_SCENARIO_COUNT - 1, Number(params.get('step')) || 0));
+    const cycling = params.get('cycle') !== '0';
+    let raw = null; let source = 'demo'; let data = null; let selectedId = null;
+    let disconnected = false; let fromCache = false; let error = '';
+    let manifest = { avatars: {} };
+
+    const client = createOfficeClient({
+      getConfig: () => ({ apiUrl: store.get(LS.api), viewKey: store.get(LS.key), forceDemo }),
+      storage: store.raw(), cacheTtlMs: OFFICE_CACHE_TTL_MS,
+    });
+    const render = () => {
+      const isDemo = source === 'demo';
+      if (raw) data = normalizeBoardData(raw, { mode: 'public', isLive: !isDemo, disconnected, fromCache, error });
+      const b = $('modeBadge');
+      b.textContent = disconnected ? 'MẤT KẾT NỐI' : isDemo ? 'DEMO 8 TT' : 'TRỰC TIẾP';
+      b.className = `vp3d-pill is-${disconnected ? 'offline' : source}`;
+      $('status').textContent = disconnected
+        ? `Mất kết nối · dữ liệu cũ ${data?.dataAgeSec != null ? `${formatAge(data.dataAgeSec)} trước` : 'trống'}`
+        : (data ? (isDemo ? `${data.scenarioLabel} · Chỉ đọc` : `Cập nhật ${formatAge(data.dataAgeSec)} trước${fromCache ? ' · đệm 20s' : ''}`) : 'Đang tải…');
+      renderStale($('stale'), data);
+      renderAndon($('andon'), data);
+      renderFallbackView($('stage'), data, { variant: 'text', mode: 'public', manifest, selectedId, onSelectAgent: select });
+      renderDrawer($('drawer'), selectedId && data?.agents.find((a) => a.agent_id === selectedId), { mode: 'public', onClose: () => select(null) });
+    };
+    const select = (id) => { selectedId = id && ROSTER_BY_ID[id] ? id : null; render(); };
+    const load = async (adv = false, force = false) => {
+      if (client.getMode() === 'demo' && adv && cycling) scenario = (scenario + 1) % DEMO_SCENARIO_COUNT;
+      const r = await client.load({ force, scenario });
+      source = r.source; disconnected = r.disconnected; fromCache = r.fromCache; error = r.error || '';
+      if (r.raw) raw = r.raw;
+      else if (!raw) raw = { version: 'next-1', at: 0, agents: [], nodes: [], tasks: [], alerts: [] };
+      render();
+    };
+    let first = true;
+    const poller = createPoller({
+      getIntervalMs: () => (client.getMode() === 'demo' ? DEMO_ROTATE_MS : POLL_PUBLIC_MS),
+      onTick: () => { const adv = !first; first = false; return load(adv, false); },
+    });
+    $('refreshBtn').addEventListener('click', () => load(false, true));
+    const dlg = $('authDialog');
+    $('lockBtn').addEventListener('click', () => { $('apiInput').value = store.get(LS.api); $('keyInput').value = store.get(LS.key); dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', ''); });
+    $('authForm').addEventListener('submit', (e) => { e.preventDefault(); forceDemo = false; store.set(LS.api, $('apiInput').value.trim()); store.set(LS.key, $('keyInput').value.trim()); client.clearCache(); raw = null; dlg.close(); first = true; load(false, true); });
+    $('authCancel').addEventListener('click', () => dlg.close());
+    $('authForget').addEventListener('click', () => { store.set(LS.api, ''); store.set(LS.key, ''); client.clearCache(); raw = null; disconnected = false; error = ''; dlg.close(); first = true; load(false, true); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && selectedId) select(null); });
+    fetch('./assets/avatars/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { if (m?.avatars) { manifest = m; render(); } }).catch(() => {});
+    window.__VP3D_LITE__ = { refresh: (force = true) => load(false, force), getState: () => ({ source, disconnected, fromCache, error }) };
+    poller.start();
+  </script>
+</body>
+</html>

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderDrawer } from '../src/ui-parts.js';
+import { renderDrawer, renderStale } from '../src/ui-parts.js';
+import { renderFallbackView } from '../src/fallback-view.js';
+import { createDemoOfficeSnapshot, normalizeBoardData } from '../src/data-adapter.js';
 
 function withFakeDom(fn) {
   const prevDoc = globalThis.document;
@@ -104,4 +106,61 @@ test('styles.css uses full-height flex layout for Space S8 and PWA', () => {
   const css = readFileSync(join(root, 'styles.css'), 'utf8');
   assert.match(css, /\.vp3d-space\{[^}]*display:flex;flex-direction:column[^}]*min-height:100dvh/);
   assert.match(css, /\.vp3d-space \.vp3d-viewport\{[^}]*flex:1 1 auto;height:auto/);
+});
+
+function flattenText(node) {
+  if (node == null || node === false) return '';
+  if (typeof node !== 'object') return String(node);
+  return (node.textContent || '') + (node.children || []).map(flattenText).join('');
+}
+
+test('renderStale displays disconnected banner when offline and hides when healthy', () => {
+  const cls = new Set();
+  const el = { hidden: true, textContent: '', classList: { toggle: (k, v) => (v ? cls.add(k) : cls.delete(k)) } };
+  renderStale(el, { stale: false, disconnected: false });
+  assert.equal(el.hidden, true);
+  renderStale(el, { stale: true, disconnected: true, error: 'Mất kết nối mạng', generated_at: 1000, dataAgeSec: 45 });
+  assert.equal(el.hidden, false);
+  assert.equal(cls.has('is-offline'), true);
+  assert.match(el.textContent, /Mất kết nối/);
+  assert.match(el.textContent, /trạng thái cũ/);
+});
+
+test('D1-lite renderFallbackView (text) renders 10 agents, state filter, alerts, disconnected badge & no task prose', () => {
+  withFakeDom((makeEl) => {
+    const el = makeEl();
+    const raw = createDemoOfficeSnapshot(0, 1_800_000_000);
+    const data = normalizeBoardData(raw, { mode: 'public', nowSec: 1_800_000_000, isLive: true, disconnected: true, error: 'Mất kết nối mạng' });
+    renderFallbackView(el, data, { variant: 'text', mode: 'public' });
+    const txt = flattenText(el);
+    assert.match(txt, /Mất kết nối/);
+    assert.match(txt, /D1-lite \(10\/10\)/);
+    assert.match(txt, /Chị Bẹp/);
+    assert.match(txt, /Mate 20X/);
+    assert.match(txt, /01:30 VN/);
+    assert.match(txt, /Cảnh báo \(1\)/);
+    assert.match(txt, /T-12/);
+
+    // Filter to working only (3 working agents in scenario 0: Bep, U, AntiHome)
+    renderFallbackView(el, data, { variant: 'text', mode: 'public', filterState: 'working' });
+    const ftxt = flattenText(el);
+    assert.match(ftxt, /D1-lite \(3\/10\)/);
+    assert.match(ftxt, /Chị Bẹp/);
+    assert.doesNotMatch(ftxt, /01:30 VN|Anti Work|Vịt Búp/);
+  });
+});
+
+test('Cloudflare Pages config and standalone zero-Three.js lite.html are present and secret-free', () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const headers = readFileSync(join(root, '_headers'), 'utf8');
+  const redirects = readFileSync(join(root, '_redirects'), 'utf8');
+  const wrangler = readFileSync(join(root, 'wrangler.toml'), 'utf8');
+  const lite = readFileSync(join(root, 'lite.html'), 'utf8');
+  assert.match(headers, /X-Content-Type-Options:\s*nosniff/);
+  assert.match(headers, /Referrer-Policy:\s*no-referrer/);
+  assert.match(headers, /Content-Security-Policy:/);
+  assert.match(redirects, /\/lite\s+\/lite\.html\s+200/);
+  assert.match(wrangler, /pages_build_output_dir\s*=\s*"\.pages-dist"/);
+  assert.doesNotMatch(wrangler, /^\s*(account_id|secret|token|api_token)\s*=/im);
+  assert.doesNotMatch(lite, /three\.module\.js|scene3d\.js|importmap/i, 'lite.html must not load Three.js');
 });
