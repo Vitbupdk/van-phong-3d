@@ -34,7 +34,7 @@ export const LIFE_SLOTS = {
 export const IDLE_SLOT_KEYS = Object.keys(LIFE_SLOTS);
 
 export const SPECIAL_SPOTS = {
-  nap_bed:    { pos: [-0.05,  3.60,  0.25], action: 'nap',       sit: true,  seatY: 0.37, sub: '💤 Ngủ trưa hồi quota' },
+  nap_bed:    { pos: [ 0.18,  3.64,  Math.PI * 0.5], action: 'nap', sit: true, seatY: 0.37, sub: '💤 Ngủ trưa hồi quota' },
   notice:     { pos: [ 1.68, -3.52,  0.00], action: 'waiting',   sit: false, seatY: 0.44, sub: '✋ Chờ anh duyệt' },
   qa_patrol:  { pos: [ 4.18, -2.42, -0.78], action: 'reviewing', sit: false, seatY: 0.44, sub: '🔍 Kiểm tra QA' },
   highfive_a: { pos: [-0.45,  0.66,  1.57], action: 'highfive',  sit: false, seatY: 0.44, sub: '★ Đập tay QA ĐẠT!' },

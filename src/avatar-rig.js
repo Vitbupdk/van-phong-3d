@@ -71,22 +71,23 @@ function enhanceMaterial(mat) {
   const isEye = k === 'eye';
   const isSkin = k === 'skin' || k === 'faceDetail';
   const isHair = k === 'hair';
-  const m = new THREE.MeshStandardMaterial({
+  const isFaceBlend = k === 'faceBlend' || (mat.transparent && /eyeline|eyelash|brow|highlight|extra|_fdk|_fhi/i.test(mat.name || ''));
+  const alphaTest = isFaceBlend ? 0 : (mat.alphaTest || (isHair || k === 'cloth' || isEye ? 0.45 : 0));
+  const opts = {
     name: mat.name, map, color: mat.color ? mat.color.clone() : new THREE.Color(0xffffff),
-    transparent: mat.transparent,
-    alphaTest: mat.alphaTest || (mat.transparent && (isHair || k === 'cloth') ? 0.42 : 0),
+    transparent: isFaceBlend, depthWrite: !isFaceBlend, alphaTest,
     side: isHair || k === 'cloth' ? THREE.DoubleSide : mat.side,
-    roughness: isEye ? 0.08 : isSkin ? 0.58 : isHair ? 0.34 : 0.76,
-    metalness: isHair ? 0.06 : 0.01,
-    envMapIntensity: isEye ? 1.35 : isHair ? 0.92 : 0.68,
-  });
+    toneMapped: false,
+  };
+  const m = (isHair || isEye)
+    ? new THREE.MeshPhongMaterial({ ...opts, shininess: isEye ? 58 : 26, specular: new THREE.Color(isEye ? 0x606060 : 0x3b2e28) })
+    : new THREE.MeshLambertMaterial(opts);
   if (map) {
-    // Subtle luminous warmth lift so all 10 characters pop crisply in wide diorama view!
-    m.emissive.set(isSkin ? 0xffe8d6 : 0xffffff);
+    m.emissive.set(isSkin ? 0xffe4d0 : 0xffffff);
     m.emissiveMap = map;
-    m.emissiveIntensity = isEye ? 0.30 : isSkin ? 0.13 : isHair ? 0.08 : 0.07;
+    m.emissiveIntensity = isEye ? 0.24 : isSkin ? 0.14 : isHair ? 0.08 : 0.06;
   }
-  m.userData.base = { em: m.emissiveIntensity, col: m.color.clone(), tr: m.transparent, op: m.opacity };
+  m.userData.base = { em: m.emissiveIntensity, col: m.color.clone(), tr: m.transparent, dw: m.depthWrite, op: 1 };
   return m;
 }
 
@@ -190,8 +191,8 @@ export function createAvatarActor(meta, loader, { onLoaded, shadowTex, useLod = 
       m.color.copy(off ? new THREE.Color(0x64748b) : b.col);
       m.emissiveIntensity = off ? 0.01 : b.em;
       m.transparent = off ? true : b.tr;
-      m.opacity = off ? 0.34 : b.op;
-      m.depthWrite = !off; m.needsUpdate = true;
+      m.opacity = off ? 0.46 : b.op;
+      m.depthWrite = off ? false : b.dw; m.needsUpdate = true;
     }
   };
 
@@ -231,17 +232,18 @@ export function createAvatarActor(meta, loader, { onLoaded, shadowTex, useLod = 
     }
 
     const k = Math.min(1, 1 - Math.exp(-dt * 9));
-    // Accurate seated drop: places character's pelvis right on seat cushion (y = 0.44m -> hips bone ~0.52m)
-    // and slides thighs slightly forward so back clears chair backrest cleanly & knees sit right under desk!
-    const hipsOnSeat = seatY + 0.125;
+    const isNap = action === 'nap' && !moving;
+    const hipsOnSeat = seatY + 0.13;
     const drop = Math.max(0.24, rig.hy - hipsOnSeat);
-    const ty = (sit && !moving) ? (rig.by - drop) : rig.by;
-    const tz = (sit && !moving) ? 0.04 : 0.0;
+    const ty = isNap ? 0.22 : (sit && !moving) ? (rig.by - drop) : rig.by;
+    const tz = isNap ? 0.70 : (sit && !moving) ? 0.04 : 0.0;
+    const trx = isNap ? -1.32 : 0.0;
     const jump = (action === 'highfive' && !moving) ? Math.pow(Math.max(0, Math.sin(t * 3.8)), 3) * 0.055 * amp : 0;
     const bob = moving ? Math.abs(Math.sin(t * 8.5)) * 0.038 * amp : jump;
     rig.inner.position.y += (ty + bob - rig.inner.position.y) * k;
     rig.inner.position.z += (tz - rig.inner.position.z) * k;
-    label.sprite.position.y = (sit && !moving ? rig.th - drop : rig.th) + 0.25 + 0.02 * Math.sin(t * 2.2) * amp;
+    rig.inner.rotation.x += (trx - rig.inner.rotation.x) * k;
+    label.sprite.position.y = isNap ? 1.04 : (sit && !moving ? rig.th - drop : rig.th) + 0.25 + 0.02 * Math.sin(t * 2.2) * amp;
 
     // Reset & apply realistic blinking + emotion morphs
     for (const m of rig.byIdx.values()) if (m.morphTargetInfluences) m.morphTargetInfluences.fill(0);
@@ -265,8 +267,12 @@ export function createAvatarActor(meta, loader, { onLoaded, shadowTex, useLod = 
       return;
     }
 
-    // Legs: firmly seated 90° on chair OR natural relaxed stance
-    if (sit) {
+    // Legs: reclined on daybed, firmly seated 90° on chair, or relaxed stance
+    if (action === 'nap') {
+      sb('leftUpperLeg', -0.32, -0.04, -0.05, k); sb('leftLowerLeg', 0.44, 0, 0, k);
+      sb('rightUpperLeg', -0.26, 0.04, 0.05, k); sb('rightLowerLeg', 0.36, 0, 0, k);
+      sb('leftFoot', 0.18, 0, 0, k); sb('rightFoot', 0.18, 0, 0, k);
+    } else if (sit) {
       sb('leftUpperLeg', -1.52, -0.03, -0.04, k); sb('leftLowerLeg', 1.48, 0, 0, k);
       sb('rightUpperLeg', -1.52, 0.03, 0.04, k); sb('rightLowerLeg', 1.48, 0, 0, k);
       sb('leftFoot', 0.04, 0, 0, k); sb('rightFoot', 0.04, 0, 0, k);
@@ -288,13 +294,12 @@ export function createAvatarActor(meta, loader, { onLoaded, shadowTex, useLod = 
       sb('chest', 0.06, glancing ? 0.12 : 0.03 * Math.sin(t * 0.9) * amp, 0, k);
       sb('neck', 0.02, 0, 0, k);
       sb('head', 0.05 + 0.02 * Math.sin(t * 2.5) * amp, glancing ? 0.34 : 0.18 * Math.sin(t * 0.85) * amp, 0.03 * Math.sin(t * 1.4) * amp, k);
-      // Arms tucked beside torso, forearms angled inward so hands rest directly over the white keyboard keys (y=0.77m)!
-      sb('leftUpperArm', -0.48 + tl * 0.2, -0.34, -1.18, k);
-      sb('leftLowerArm', -0.46 + tl, -1.24, 0.14, k);
-      sb('leftHand', 0.14, 0, -0.08, k);
-      sb('rightUpperArm', -0.48 + tr * 0.2, 0.34, 1.18, k);
-      sb('rightLowerArm', -0.46 + tr, 1.24, -0.14, k);
-      sb('rightHand', 0.14, 0, 0.08, k);
+      sb('leftUpperArm', -0.58 + tl * 0.16, -0.34, -1.16, k);
+      sb('leftLowerArm', -0.28 + tl, -1.18, 0.16, k);
+      sb('leftHand', 0.22, 0, -0.06, k);
+      sb('rightUpperArm', -0.58 + tr * 0.16, 0.34, 1.16, k);
+      sb('rightLowerArm', -0.28 + tr, 1.18, -0.16, k);
+      sb('rightHand', 0.22, 0, 0.06, k);
     } else if (action === 'chat') {
       // Standing at pantry water dispenser chatting warmly & taking alternating sips of water!
       const sip = Math.pow(Math.max(0, Math.sin(t * 0.95)), 6) * amp;
@@ -379,11 +384,11 @@ export function createAvatarActor(meta, loader, { onLoaded, shadowTex, useLod = 
       sb('leftUpperArm', -0.2, -0.4, 0.78 + st * 0.22, k); sb('leftLowerArm', 0, -0.35, 0.2, k);
       sb('rightUpperArm', -0.2, 0.4, -0.78 + st * 0.22, k); sb('rightLowerArm', 0, 0.35, -0.2, k);
     } else if (action === 'nap' || action === 'quota_locked') {
-      const nd = Math.sin(t * 1.3) * 0.05 * amp;
-      sb('hips', -0.18, 0, 0, k); sb('spine', -0.16 + br * 1.4, 0, 0.08, k); sb('chest', -0.10, 0, 0.08, k);
-      sb('neck', 0.16, 0, 0.14, k); sb('head', 0.26 + nd, 0.18, 0.22, k);
-      sb('leftUpperArm', -0.22, -0.15, -1.18, k); sb('leftLowerArm', -0.5, -0.85, 0, k);
-      sb('rightUpperArm', -0.22, 0.15, 1.18, k); sb('rightLowerArm', -0.5, 0.85, 0, k);
+      const nd = Math.sin(t * 1.4) * 0.03 * amp;
+      sb('hips', 0, 0, 0, k); sb('spine', 0.04 + br * 1.3, 0, 0, k); sb('chest', 0.04, 0, 0, k);
+      sb('neck', 0.08, 0, 0, k); sb('head', 0.10 + nd, 0.16, 0.10, k);
+      sb('leftUpperArm', 0.04, -0.06, -1.38, k); sb('leftLowerArm', -0.18, -0.62, 0, k);
+      sb('rightUpperArm', 0.04, 0.06, 1.38, k); sb('rightLowerArm', -0.18, 0.62, 0, k);
     } else if (action === 'waiting') {
       const wv = Math.sin(t * 5.8) * 0.26 * amp;
       sb('hips', 0, 0, 0, k); sb('spine', 0.02 + br, 0, 0, k); sb('chest', 0, 0, 0, k);

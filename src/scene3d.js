@@ -2,7 +2,7 @@
 // closer default diorama framing (+18% char size), crisp glowing status rings, LOD1 auto-switch, §3b life FSM.
 import * as THREE from 'three';
 import {
-  OrbitControls, GLTFLoader, DRACOLoader, HDRLoader, RoomEnvironment,
+  OrbitControls, GLTFLoader, DRACOLoader,
   EffectComposer, RenderPass, UnrealBloomPass, ShaderPass, OutputPass, MeshoptDecoder,
 } from '../vendor/three/three-addons.module.js';
 import { NEXT_ROSTER, ROSTER_BY_ID, STATE_COLORS, STATE_LABELS } from './constants.js';
@@ -20,8 +20,9 @@ export const isVietnamNight = (d = new Date()) => { const h = (d.getUTCHours() +
 // Standardized Mục 4 camera presets — zoomed ~18% closer so all 10 agents feel vibrant & prominent!
 const CAM_PRESETS = {
   wide:     { pos: [8.9, 8.0, 10.8],    target: [0.05, 0.64, 0.30] },    // Toàn cảnh 9 khu + §3b (gần & trọn khung!)
-  close:    { pos: [-1.15, 1.54, 3.68], target: [-1.62, 1.04, 1.48] },   // Cận Chị Bẹp ngồi ghế hồng gõ phím + Lumi/Aria phía sau
-  life3b:   { pos: [2.25, 4.05, 8.85],  target: [2.30, 0.76, 2.90] },    // Góc §3b: giường ngủ trưa Zzz + sofa game/cờ + bóng bàn đôi!
+  close:    { pos: [-1.15, 1.54, 3.68], target: [-1.62, 1.04, 1.48] },   // Cận Chị Bẹp ngồi ghế hồng gõ phím
+  close3:   { pos: [-0.02, 1.48, 4.18], target: [-0.02, 1.16, 0.72] },   // Cận 4 nhân vật đứng cạnh nhau so màu!
+  life3b:   { pos: [2.15, 3.95, 8.75],  target: [2.25, 0.74, 2.95] },    // Góc §3b: ngủ trưa nằm nệm + sofa cờ/game + bóng bàn đôi!
   pantry:   { pos: [-1.95, 2.15, -0.35],target: [-4.65, 1.04, -2.95] },  // Cận Pantry tán dóc + kệ sách + rèm cửa sổ nắng
   highfive: { pos: [-0.14, 1.78, 4.18], target: [-0.14, 1.24, 0.76] },   // Cận đập tay QA ĐẠT giữa lối đi nắng
 };
@@ -48,7 +49,7 @@ const angDiff = (a, b) => { let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.P
 
 export function createOfficeScene({
   container, perfHud, onSelectAgent, onFallback,
-  initialDpr = IS_MOBILE ? 1.15 : 1.4,
+  initialDpr = IS_MOBILE ? 1.15 : 1.0,
   timeMode: initTime = 'auto', camPreset: initCam = 'wide',
   eventMode: initEvent = 'auto',
   onTimeChange, onEventChange, onReady,
@@ -58,14 +59,16 @@ export function createOfficeScene({
 
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: !IS_MOBILE, alpha: false, powerPreference: IS_MOBILE ? 'default' : 'high-performance' });
+    renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: IS_MOBILE ? 'default' : 'high-performance' });
   } catch { onFallback?.('webgl-unavailable'); return null; }
-
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, initialDpr, IS_MOBILE ? 1.25 : 1.65));
+  const gl = renderer.getContext();
+  const dbg = gl?.getExtension('WEBGL_debug_renderer_info');
+  const gpuStr = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
+  const isLegacyGpu = /Intel.*HD Graphics\s*(2\d\d\d|3\d\d\d|4000)?\b|SwiftShader|llvmpipe/i.test(gpuStr);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isLegacyGpu ? 0.85 : initialDpr, IS_MOBILE ? 1.25 : 1.5));
   renderer.shadowMap.enabled = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.AgXToneMapping ?? THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMapping = THREE.NoToneMapping; // Cycles bake & calibrated Lambert/Phong chars share crisp vibrant sRGB!
 
   const canvas = renderer.domElement;
   canvas.className = 'vp3d-canvas';
@@ -91,27 +94,14 @@ export function createOfficeScene({
   controls.minDistance = 2.0; controls.maxDistance = 22.0;
   controls.update();
 
-  // Dynamic lights for the 10 rigged VRoid characters only (architecture uses Cycles baked lightmaps!)
-  const hemi = new THREE.HemisphereLight(0xfff4de, 0xcba984, 1.32);
-  const key = new THREE.DirectionalLight(0xffe1a8, 1.72); key.position.set(-9, 10, 4);
-  const rim = new THREE.DirectionalLight(0xd2ebff, 0.72); rim.position.set(8, 6, -6); // Crisp character pop rim!
+  // Calibrated 3-point stylized lighting for 10 rigged characters (1/PI Lambert/Phong BRDF -> true vivid portrait colors!)
+  const hemi = new THREE.HemisphereLight(0xfff6e8, 0xd8b692, 1.48);
+  const key = new THREE.DirectionalLight(0xffe9c2, 1.58); key.position.set(-7, 10, 8);
+  const rim = new THREE.DirectionalLight(0xd4ecff, 0.72); rim.position.set(8, 5, -7);
   scene.add(hemi, key, rim);
 
-  // HDRI IBL (HDRLoader, zero deprecation warnings)
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const roomEnv = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environment = roomEnv;
-  const env = { day: null, night: null };
-  const hdrL = new HDRLoader();
-  for (const k of ['day', 'night']) {
-    hdrL.load(`./assets/env/${k}.hdr`, (tx) => {
-      env[k] = pmrem.fromEquirectangular(tx).texture; tx.dispose();
-      if ((k === 'night') === isNight()) scene.environment = env[k];
-    }, undefined, () => {});
-  }
-
-  // Post-processing on PC high-tier only; off on Mate 20X while keeping 100% Cycles lightmap!
-  let usePost = !IS_MOBILE;
+  // Subtle post-processing on capable desktop GPUs only (skip on mobile & legacy iGPU for smooth >=30 FPS!)
+  let usePost = !IS_MOBILE && !isLegacyGpu;
   let composer = null; let bloom = null; let vigPass = null;
   if (usePost) {
     try {
@@ -235,6 +225,17 @@ export function createOfficeScene({
       const setIds = new Set(ring.map((r) => r[0]));
       for (const [id, x, z, ry, act, sub] of ring) sendTo(byId[id], [x, z, ry], 'working', act, false, 0.44, sub, instant);
       for (const a of actors) if (!setIds.has(a.id)) sendTo(a, a.home, 'working', 'working', true, 0.44, 'Trực hệ thống', instant);
+    } else if (eventMode === 'trio') {
+      // Close-up color-comparison lineup (hide flying yellow dossier distraction overhead):
+      const line = [
+        ['Bep',      -1.20, 0.74,  0.08, 'working', 'chat', 'Tóc đỏ ruby · Điều phối'],
+        ['Vit',      -0.40, 0.70,  0.04, 'idle',    'chat', 'Tóc nâu hạt dẻ · Vàng'],
+        ['Bup',       0.40, 0.70, -0.04, 'waiting_operator', 'waiting', 'Tóc vàng · Ruy-băng ngọc'],
+        ['AntiHome',  1.20, 0.76, -0.10, 'working', 'chat', 'Tóc đào-tím · Áo chàm'],
+      ];
+      const ids = new Set(line.map((x) => x[0]));
+      for (const [id, x, z, ry, st, act, sub] of line) sendTo(byId[id], [x, z, ry], st, act, false, 0.44, sub, instant);
+      for (const a of actors) if (!ids.has(a.id)) sendTo(a, a.home, 'working', 'working', true, 0.44, 'Đang làm', instant);
     } else if (eventMode === 'qafail') {
       for (const a of actors) {
         if (a.id === 'QA') sendTo(a, SPECIAL_SPOTS.qafail_qa.pos, 'blocked', 'explain', false, 0.44, '⚠ Trao đổi QA FAIL', instant);
@@ -287,12 +288,12 @@ export function createOfficeScene({
   function syncDynamicLights(nb) {
     scene.background.copy(bgDay).lerp(bgNight, nb);
     scene.fog.color.copy(scene.background);
-    hemi.color.set(0xfff4de).lerp(new THREE.Color(0x9fb8ef), nb);
-    hemi.groundColor.set(0xcba984).lerp(new THREE.Color(0x3a2c22), nb);
-    hemi.intensity = 1.32 - nb * 0.42;
-    key.color.set(0xffe1a8).lerp(new THREE.Color(0xffbe6e), nb);
-    key.intensity = 1.72 - nb * 0.48;
-    rim.color.set(0xd2ebff).lerp(new THREE.Color(0x60a5fa), nb);
+    hemi.color.set(0xfff6e8).lerp(new THREE.Color(0x9ab2e8), nb);
+    hemi.groundColor.set(0xd8b692).lerp(new THREE.Color(0x4a3423), nb);
+    hemi.intensity = 1.48 - nb * 0.56;
+    key.color.set(0xffe9c2).lerp(new THREE.Color(0xffc273), nb);
+    key.intensity = 1.58 - nb * 0.24;
+    rim.color.set(0xd4ecff).lerp(new THREE.Color(0x78b0ff), nb);
     rim.intensity = 0.72 - nb * 0.16;
     if (bloom) { bloom.strength = 0.11 + nb * 0.24; bloom.threshold = 0.96 - nb * 0.14; }
     if (vigPass) vigPass.uniforms.uNight.value = nb;
@@ -360,7 +361,7 @@ export function createOfficeScene({
   ];
 
   const aq = createAdaptiveQualityController({
-    initialDpr: renderer.getPixelRatio(), lowDpr: IS_MOBILE ? 0.9 : 1.0, fpsThreshold: 26, evalWindowMs: 3000, loadStartMs,
+    initialDpr: renderer.getPixelRatio(), lowDpr: IS_MOBILE ? 0.9 : 0.80, fpsThreshold: 30, evalWindowMs: 2800, loadStartMs,
     onChange: ({ dpr }) => { usePost = false; renderer.setPixelRatio(dpr); fit(); },
   });
 
@@ -469,7 +470,7 @@ export function createOfficeScene({
   function destroy() {
     if (dead) return; dead = true; stop(); ro.disconnect(); for (const o of offs) o();
     controls.dispose(); for (const a of actors) a.actor.dispose(); office.dispose();
-    draco.dispose(); shadowTex.dispose(); roomEnv.dispose(); env.day?.dispose(); env.night?.dispose(); pmrem.dispose();
+    draco.dispose(); shadowTex.dispose();
     marker.geometry.dispose(); markerMat.dispose(); ringGeo.dispose(); ringIMMat.dispose(); shGeo.dispose(); shIMMat.dispose();
     composer?.dispose?.(); renderer.dispose(); canvas.remove();
   }
@@ -478,14 +479,14 @@ export function createOfficeScene({
     setData, selectAgent, zoomBy, resetCamera: () => setCameraPreset('wide'), setCameraPreset, focusAgent,
     setTimeMode(m, instant = false) {
       timeMode = m === 'day' || m === 'night' ? m : 'auto';
-      const n = isNight(); scene.environment = (n ? env.night : env.day) || roomEnv;
+      const n = isNight();
       if (instant) { nightBlend = n ? 1 : 0; syncDynamicLights(nightBlend); }
       const evObj = LIFE_EVENTS.find((e) => e.id === eventMode) || LIFE_EVENTS[0];
       office.updateWhiteboard(data, evObj.label, n);
       onTimeChange?.(timeMode, n);
     },
     setEventMode(ev, instant = false) {
-      if (!LIFE_EVENTS.some((x) => x.id === ev)) return;
+      if (ev !== 'trio' && !LIFE_EVENTS.some((x) => x.id === ev)) return;
       eventMode = ev; applyTargets(instant);
     },
     getEventMode: () => eventMode,

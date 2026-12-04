@@ -149,7 +149,7 @@ export function buildM1Office(scene, gltfLoader, { isMobile = false } = {}) {
   group.add(new THREE.Mesh(keep(mkBoxes([
     [3.36, 1.18, -3.55, 0.016, 2.28, 1.54], [4.72, 1.18, -1.48, 2.68, 2.28, 0.016],
     [-5.00, 0.45, 4.18, 2.08, 0.78, 0.016], [-6.06, 0.45, 3.05, 0.016, 0.78, 2.22],
-  ])), keep(new THREE.MeshStandardMaterial({ color: 0xdff8ff, roughness: 0.06, metalness: 0.14, transparent: true, opacity: 0.20, depthWrite: false, side: THREE.DoubleSide }))));
+  ])), keep(new THREE.MeshPhongMaterial({ color: 0xdff8ff, specular: 0xffffff, shininess: 90, transparent: true, opacity: 0.19, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }))));
   group.add(new THREE.Mesh(keep(mkBoxes([
     [3.36, 1.04, -3.55, 0.02, 0.24, 1.54], [4.72, 1.04, -1.48, 2.68, 0.24, 0.02],
   ])), keep(new THREE.MeshBasicMaterial({ color: 0xe6f8fc, transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide }))));
@@ -293,7 +293,7 @@ export function buildM1Office(scene, gltfLoader, { isMobile = false } = {}) {
     const ms = []; ro.traverse((o) => { if (o.isMesh) ms.push(o); });
     const dmy = new THREE.Object3D(); const offM = new THREE.Matrix4().makeTranslation(-ct.x, -bx.min.y, -ct.z);
     const parts = ms.map((s) => {
-      const m = s.material.clone(); m.envMapIntensity = 0.65;
+      const m = new THREE.MeshLambertMaterial({ map: s.material.map, color: s.material.color, alphaTest: s.material.alphaTest || (s.material.transparent ? 0.45 : 0), side: s.material.side, toneMapped: false });
       const im = new THREE.InstancedMesh(s.geometry, keep(m), slots.length); im.frustumCulled = false; group.add(im);
       return { im, lm: offM.clone().multiply(s.matrixWorld) };
     });
@@ -347,7 +347,7 @@ export function buildM1Office(scene, gltfLoader, { isMobile = false } = {}) {
   group.add(dossier);
 
   const cat = new THREE.Group(); cat.position.set(-4.88, 0.085, 0.92);
-  const catMat = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }));
+  const catMat = keep(new THREE.MeshLambertMaterial({ vertexColors: true, toneMapped: false }));
   const catBody = new THREE.Mesh(keep(mkBoxes([[0,0.11,0,0.25,0.19,0.34,'#f4a259'],[0,0.08,0.12,0.16,0.12,0.12,'#fff5e8'],[-0.07,0.04,0.19,0.06,0.06,0.09,'#fff5e8'],[0.07,0.04,0.19,0.06,0.06,0.09,'#fff5e8'],[0,0.15,-0.22,0.046,0.046,0.24,'#e07a38']])), catMat);
   const catHead = new THREE.Mesh(keep(mkBoxes([[0,0,0,0.22,0.17,0.19,'#f7b267'],[0,-0.03,0.085,0.11,0.06,0.04,'#fff5e8'],[-0.07,0.105,-0.01,0.055,0.075,0.045,'#e07a38',0.15],[0.07,0.105,-0.01,0.055,0.075,0.045,'#e07a38',-0.15],[-0.048,0.015,0.096,0.026,0.026,0.01,'#1e293b'],[0.048,0.015,0.096,0.026,0.026,0.01,'#1e293b'],[0,-0.015,0.102,0.026,0.018,0.01,'#ff5c8a']])), catMat);
   catHead.position.set(0, 0.24, 0.14); cat.add(catBody, catHead); group.add(cat);
@@ -358,7 +358,7 @@ export function buildM1Office(scene, gltfLoader, { isMobile = false } = {}) {
   };
   const chatSp = mkSp(makePill(256, 92, 'rgba(255,255,255,.95)', '#10b981', '#0f172a', '☕ Tán dóc · •••', 24, true), 1.12, 0.40, -4.70, 2.02, -3.10);
   const hfSp = mkSp(makePill(336, 88, 'rgba(6,95,70,.96)', '#34d399', '#ecfdf5', '★ QA ĐẠT · Đập tay!', 26), 1.38, 0.36, -0.14, 2.22, 0.76, 15);
-  const zzzSp = mkSp(makePill(208, 72, 'rgba(91,33,182,.92)', '#c084fc', '#faf5ff', '💤 Zzz · quota', 21), 0.92, 0.32, -0.05, 1.56, 3.60);
+  const zzzSp = mkSp(makePill(208, 72, 'rgba(91,33,182,.92)', '#c084fc', '#faf5ff', '💤 Zzz · quota', 21), 0.88, 0.30, -0.35, 1.18, 3.64);
   hfSp.visible = zzzSp.visible = false;
 
   let lastScr = -1; let lastSky = -1; let lastSkyN = -1;
@@ -394,7 +394,7 @@ export function buildM1Office(scene, gltfLoader, { isMobile = false } = {}) {
       ppBall.position.set(4.88 + Math.sin(t * 4.2) * 0.16, 0.79 + Math.abs(Math.sin(dir * Math.PI * 2)) * 0.26, 2.30 + dir * 1.36);
     }
     const df = (t * 0.24) % 1;
-    dossier.visible = evMode !== 'qafail' && evMode !== 'standup' && df < 0.55;
+    dossier.visible = evMode !== 'qafail' && evMode !== 'standup' && evMode !== 'trio' && df < 0.55;
     if (dossier.visible) { const u = df / 0.55; dossier.position.set(0.55 + 3.65 * u, 1.05 + Math.sin(u * Math.PI) * 1.15, -0.55 - 1.9 * u); dossier.rotation.set(0.2 * Math.sin(u * 8), u * 6.283, 0.15); }
 
     const isFail = evMode === 'qafail'; const isPass = evMode === 'highfive';
@@ -402,7 +402,7 @@ export function buildM1Office(scene, gltfLoader, { isMobile = false } = {}) {
     qaBeacon.scale.setScalar(isFail ? 1 + 0.18 * Math.abs(Math.sin(t * 7)) : isPass ? 1.18 : 1);
 
     chatSp.visible = Boolean(fl.pantryChatActive); if (chatSp.visible) chatSp.position.y = 2.02 + Math.sin(t * 2.4) * 0.04 * amp;
-    zzzSp.visible = Boolean(fl.napActive); if (zzzSp.visible) zzzSp.position.y = 1.50 + Math.sin(t * 1.7) * 0.05 * amp;
+    zzzSp.visible = Boolean(fl.napActive); if (zzzSp.visible) zzzSp.position.y = 1.16 + Math.sin(t * 1.7) * 0.04 * amp;
     hfSp.visible = confPts.visible = isPass;
     if (isPass) {
       hfSp.position.y = 2.22 + Math.sin(t * 4.2) * 0.035 * amp;
