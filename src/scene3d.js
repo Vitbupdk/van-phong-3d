@@ -1,46 +1,40 @@
-// M0b Showcase 3D Engine — Cycles baked Day/Night crossfade, AgX/ACES tone mapping,
-// subtle bloom + vignette (PC high tier), LOD1 auto-switch (mobile), Mục 3b life events.
+// M1 Full 10-Agent 3D Engine — Cycles baked Day/Night crossfade, AgX tone mapping, subtle bloom/vignette,
+// closer default diorama framing (+18% char size), crisp glowing status rings, LOD1 auto-switch, §3b life FSM.
 import * as THREE from 'three';
 import {
   OrbitControls, GLTFLoader, DRACOLoader, HDRLoader, RoomEnvironment,
   EffectComposer, RenderPass, UnrealBloomPass, ShaderPass, OutputPass, MeshoptDecoder,
 } from '../vendor/three/three-addons.module.js';
-import { ROSTER_BY_ID, STATE_COLORS, STATE_LABELS } from './constants.js';
+import { NEXT_ROSTER, ROSTER_BY_ID, STATE_COLORS, STATE_LABELS } from './constants.js';
 import { createAdaptiveQualityController } from './adaptive-quality.js';
 import { createAvatarActor } from './avatar-rig.js';
+import { buildM1Office, makeSoftDotTex } from './office-m1.js';
 import {
-  buildM0bShowcase, makeSoftDotTex, M0B_DESKS, M0B_SPOTS, M0B_HERO_IDS, rot2,
-} from './showcase-m0b.js';
+  LIFE_EVENTS, LIFE_SLOTS, SPECIAL_SPOTS, buildWalkPath, createLifeFsm, deskHome, rot2,
+} from './life-fsm.js';
 
+export { LIFE_EVENTS };
 const IS_MOBILE = typeof navigator !== 'undefined' && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '');
 export const isVietnamNight = (d = new Date()) => { const h = (d.getUTCHours() + 7) % 24; return h >= 18 || h < 6; };
 
-// Standardized Mục 4 camera presets for repeatable screenshot comparison across milestones!
+// Standardized Mục 4 camera presets — zoomed ~18% closer so all 10 agents feel vibrant & prominent!
 const CAM_PRESETS = {
-  wide:     { pos: [7.6, 7.2, 9.6],    target: [-0.25, 0.72, -0.25] }, // Toàn cảnh khu mẫu (thấy trọn nắng xiên + pantry + 3 bàn + phòng kính QA)
-  close:    { pos: [-0.30, 1.56, 3.00], target: [-0.55, 1.05, 0.88] }, // Cận 1 nhân vật: Chị Bẹp ngồi đúng ghế gõ phím!
-  closeU:   { pos: [-0.15, 1.55, 0.05], target: [-0.35, 1.04, -2.18] },// Cận Ú ngồi gõ phím
-  pantry:   { pos: [-0.65, 1.85, 0.85], target: [-2.85, 1.05, -2.05] },// Cận cảnh tán dóc uống nước ở pantry
-  highfive: { pos: [-1.17, 1.80, 3.82], target: [-1.17, 1.32, -0.03] },// Cận cảnh đập tay QA ĐẠT (rộng thoáng, trọn vẹn banner + 2 nhãn!)
+  wide:     { pos: [8.9, 8.0, 10.8],    target: [0.05, 0.64, 0.30] },    // Toàn cảnh 9 khu + §3b (gần & trọn khung!)
+  close:    { pos: [-1.15, 1.54, 3.68], target: [-1.62, 1.04, 1.48] },   // Cận Chị Bẹp ngồi ghế hồng gõ phím + Lumi/Aria phía sau
+  life3b:   { pos: [2.25, 4.05, 8.85],  target: [2.30, 0.76, 2.90] },    // Góc §3b: giường ngủ trưa Zzz + sofa game/cờ + bóng bàn đôi!
+  pantry:   { pos: [-1.95, 2.15, -0.35],target: [-4.65, 1.04, -2.95] },  // Cận Pantry tán dóc + kệ sách + rèm cửa sổ nắng
+  highfive: { pos: [-0.14, 1.78, 4.18], target: [-0.14, 1.24, 0.76] },   // Cận đập tay QA ĐẠT giữa lối đi nắng
 };
 
-export const LIFE_EVENTS = [
-  { id: 'chat',     label: '☕ Tán dóc uống nước (Pantry)' },
-  { id: 'highfive', label: '★ QA ĐẠT · Đập tay chúc mừng!' },
-  { id: 'work',     label: '💻 Cả nhóm ngồi bàn làm việc' },
-  { id: 'qafail',   label: '⚠ QA FAIL · Trao đổi tại bàn' },
-];
-
 const VIGNETTE_SHADER = {
-  uniforms: { tDiffuse: { value: null }, uStrength: { value: 0.24 }, uNight: { value: 0.0 } },
-  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+  uniforms: { tDiffuse: { value: null }, uStrength: { value: 0.20 }, uNight: { value: 0.0 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
   fragmentShader: `
     uniform sampler2D tDiffuse; uniform float uStrength; uniform float uNight; varying vec2 vUv;
     void main(){
       vec4 c = texture2D(tDiffuse, vUv);
       vec2 p = (vUv - 0.5) * 1.414;
-      float vig = 1.0 - dot(p, p) * mix(uStrength, uStrength + 0.14, uNight);
-      c.rgb *= clamp(vig, 0.68, 1.0);
+      c.rgb *= clamp(1.0 - dot(p, p) * mix(uStrength, uStrength + 0.14, uNight), 0.70, 1.0);
       gl_FragColor = c;
     }
   `,
@@ -54,9 +48,9 @@ const angDiff = (a, b) => { let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.P
 
 export function createOfficeScene({
   container, perfHud, onSelectAgent, onFallback,
-  initialDpr = IS_MOBILE ? 1.15 : 1.5,
+  initialDpr = IS_MOBILE ? 1.15 : 1.4,
   timeMode: initTime = 'auto', camPreset: initCam = 'wide',
-  eventMode: initEvent = 'chat',
+  eventMode: initEvent = 'auto',
   onTimeChange, onEventChange, onReady,
 } = {}) {
   const loadStartMs = performance.now();
@@ -64,191 +58,244 @@ export function createOfficeScene({
 
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({
-      antialias: !IS_MOBILE, alpha: false,
-      powerPreference: IS_MOBILE ? 'default' : 'high-performance',
-    });
+    renderer = new THREE.WebGLRenderer({ antialias: !IS_MOBILE, alpha: false, powerPreference: IS_MOBILE ? 'default' : 'high-performance' });
   } catch { onFallback?.('webgl-unavailable'); return null; }
 
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, initialDpr, IS_MOBILE ? 1.25 : 1.75));
-  renderer.shadowMap.enabled = false; // Static shadows + GI + AO are Cycles-baked (massive FPS win!)
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, initialDpr, IS_MOBILE ? 1.25 : 1.65));
+  renderer.shadowMap.enabled = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.AgXToneMapping ?? THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.02;
+  renderer.toneMappingExposure = 1.05;
 
   const canvas = renderer.domElement;
   canvas.className = 'vp3d-canvas';
-  canvas.setAttribute('aria-label', 'Khu mẫu Văn phòng 3D (Cycles baked) · Đội NEXT.');
+  canvas.setAttribute('aria-label', 'Văn phòng 3D rực rỡ 9 khu + §3b (Cycles baked) · 10 Agent NEXT.');
   canvas.style.touchAction = 'none';
   container.appendChild(canvas);
 
   const scene = new THREE.Scene();
-  const bgDay = new THREE.Color(0xebe4d8);   // Soft warm studio cream backdrop harmonizing with light oak!
-  const bgNight = new THREE.Color(0x0b1022); // Deep cozy twilight indigo backdrop!
+  const bgDay = new THREE.Color(0xf6ecdc);   // Warm sunlit cream backdrop harmonizing with honey-oak!
+  const bgNight = new THREE.Color(0x0b1024); // Cozy twilight indigo backdrop
   scene.background = bgDay.clone();
-  scene.fog = new THREE.FogExp2(0xebe4d8, 0.011);
+  scene.fog = new THREE.FogExp2(0xf6ecdc, 0.0085);
 
-  const camera = new THREE.PerspectiveCamera(32, 16 / 9, 0.15, 90);
+  const camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.15, 95);
   const sp = CAM_PRESETS[initCam] || CAM_PRESETS.wide;
   camera.position.set(...sp.pos);
 
   const controls = new OrbitControls(camera, canvas);
   controls.target.set(...sp.target);
-  controls.enableDamping = true; controls.dampingFactor = 0.075;
-  // Constrained dollhouse diorama orbit angles (Mục 2)
+  controls.enableDamping = true; controls.dampingFactor = 0.08;
   controls.maxPolarAngle = Math.PI * 0.46; controls.minPolarAngle = 0.24;
-  controls.minAzimuthAngle = -0.35; controls.maxAzimuthAngle = Math.PI * 0.56;
-  controls.minDistance = 1.65; controls.maxDistance = 21.0;
+  controls.minAzimuthAngle = -0.45; controls.maxAzimuthAngle = Math.PI * 0.58;
+  controls.minDistance = 2.0; controls.maxDistance = 22.0;
   controls.update();
 
-  // Lightweight HDRI IBL for dynamic characters, swaying plants & QA glass reflections!
+  // Dynamic lights for the 10 rigged VRoid characters only (architecture uses Cycles baked lightmaps!)
+  const hemi = new THREE.HemisphereLight(0xfff4de, 0xcba984, 1.32);
+  const key = new THREE.DirectionalLight(0xffe1a8, 1.72); key.position.set(-9, 10, 4);
+  const rim = new THREE.DirectionalLight(0xd2ebff, 0.72); rim.position.set(8, 6, -6); // Crisp character pop rim!
+  scene.add(hemi, key, rim);
+
+  // HDRI IBL (HDRLoader, zero deprecation warnings)
   const pmrem = new THREE.PMREMGenerator(renderer);
-  pmrem.compileEquirectangularShader();
   const roomEnv = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = roomEnv;
   const env = { day: null, night: null };
-  const rgbe = new HDRLoader();
-  for (const [k, f] of [['day', 'day.hdr'], ['night', 'night.hdr']]) {
-    rgbe.load(`./assets/env/${f}`, (h) => {
-      h.mapping = THREE.EquirectangularReflectionMapping;
-      env[k] = pmrem.fromEquirectangular(h).texture; h.dispose();
-      scene.environment = (isNight() ? env.night : env.day) || roomEnv;
+  const hdrL = new HDRLoader();
+  for (const k of ['day', 'night']) {
+    hdrL.load(`./assets/env/${k}.hdr`, (tx) => {
+      env[k] = pmrem.fromEquirectangular(tx).texture; tx.dispose();
+      if ((k === 'night') === isNight()) scene.environment = env[k];
     }, undefined, () => {});
   }
 
-  // Minimal high-craft 3-light rig solely for dynamic characters & swaying plants (zero shadow map cost!)
-  const hemi = new THREE.HemisphereLight(0xfff6e5, 0xc7a889, 0.85);
-  scene.add(hemi);
-  const key = new THREE.DirectionalLight(0xffe4b3, 1.55); // Matches Cycles left-window sun direction!
-  key.position.set(-10, 6.2, -0.5);
-  scene.add(key);
-  const rim = new THREE.DirectionalLight(0xc2e2ff, 0.55);
-  rim.position.set(6, 7, 8);
-  scene.add(rim);
-
-  // Post-processing: gentle UnrealBloom + soft radial Vignette + OutputPass (PC high tier only!)
+  // Post-processing on PC high-tier only; off on Mate 20X while keeping 100% Cycles lightmap!
   let usePost = !IS_MOBILE;
   let composer = null; let bloom = null; let vigPass = null;
   if (usePost) {
     try {
       composer = new EffectComposer(renderer);
       composer.addPass(new RenderPass(scene, camera));
-      bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.14, 0.45, 0.94);
-      composer.addPass(bloom);
+      bloom = new UnrealBloomPass(new THREE.Vector2(480, 270), 0.11, 0.55, 0.96);
       vigPass = new ShaderPass(VIGNETTE_SHADER);
-      composer.addPass(vigPass);
-      composer.addPass(new OutputPass());
-    } catch { composer = null; usePost = false; }
+      composer.addPass(bloom); composer.addPass(vigPass); composer.addPass(new OutputPass());
+    } catch { usePost = false; composer = null; }
   }
 
+  const gltfLoader = new GLTFLoader();
   const draco = new DRACOLoader(); draco.setDecoderPath('./vendor/three/draco/');
-  const gltfLoader = new GLTFLoader(); gltfLoader.setDRACOLoader(draco); gltfLoader.setMeshoptDecoder(MeshoptDecoder);
-  const shadowTex = makeSoftDotTex('rgba(42,30,20,0.68)', 'rgba(42,30,20,0)');
+  gltfLoader.setDRACOLoader(draco); gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 
-  const showcase = buildM0bShowcase(scene, gltfLoader, { isMobile: IS_MOBILE });
+  const office = buildM1Office(scene, gltfLoader, { isMobile: IS_MOBILE });
+  const shadowTex = makeSoftDotTex('rgba(28,18,10,0.62)', 'rgba(28,18,10,0)');
 
   // Selection ring marker
-  const markerMat = new THREE.MeshBasicMaterial({ color: 0xf472b6, transparent: true, opacity: 0.92, side: THREE.DoubleSide, toneMapped: false });
-  const marker = new THREE.Mesh(new THREE.RingGeometry(0.38, 0.48, 28), markerMat);
+  const markerMat = new THREE.MeshBasicMaterial({ color: 0xec4899, transparent: true, opacity: 0.95, side: THREE.DoubleSide, toneMapped: false });
+  const marker = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.54, 28), markerMat);
   marker.rotation.x = -Math.PI / 2; marker.visible = false; scene.add(marker);
+
+  // Instanced floor status rings (thick luminous pop!) + standing contact shadows (ONLY 2 draw calls for ALL 10!)
+  const nAgents = NEXT_ROSTER.length;
+  const ringGeo = new THREE.RingGeometry(0.28, 0.40, 24); ringGeo.rotateX(-Math.PI / 2);
+  const ringIMMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false, toneMapped: false });
+  const ringIM = new THREE.InstancedMesh(ringGeo, ringIMMat, nAgents); ringIM.frustumCulled = false; scene.add(ringIM);
+  const shGeo = new THREE.PlaneGeometry(0.90, 0.90); shGeo.rotateX(-Math.PI / 2);
+  const shIMMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: 0.42, depthWrite: false });
+  const shIM = new THREE.InstancedMesh(shGeo, shIMMat, nAgents); shIM.frustumCulled = false; scene.add(shIM);
+  const imM = new THREE.Matrix4(); const imC = new THREE.Color();
 
   let timeMode = initTime === 'day' || initTime === 'night' ? initTime : 'auto';
   const isNight = () => (timeMode === 'night' ? true : timeMode === 'day' ? false : isVietnamNight());
   let nightBlend = isNight() ? 1 : 0;
-  let eventMode = LIFE_EVENTS.some((e) => e.id === initEvent) ? initEvent : 'chat';
+  let eventMode = LIFE_EVENTS.some((e) => e.id === initEvent) ? initEvent : 'auto';
   let data = null; let dataAgeSec = null; let selectedId = null; let hoveredId = null;
   let camAnim = null; let loadedCount = 0;
 
-  // Build 4 hero VRoid CC0 characters (auto LOD1 on mobile; instanced rings + shadows = 2 DC total!)
-  const ringGeo = new THREE.RingGeometry(0.28, 0.35, 24); ringGeo.rotateX(-Math.PI / 2);
-  const ringIMMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.46, side: THREE.DoubleSide, depthWrite: false, toneMapped: false });
-  const ringIM = new THREE.InstancedMesh(ringGeo, ringIMMat, M0B_HERO_IDS.length);
-  ringIM.frustumCulled = false; scene.add(ringIM);
-  const shGeo = new THREE.PlaneGeometry(0.86, 0.86); shGeo.rotateX(-Math.PI / 2);
-  const shIMMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: 0.36, depthWrite: false });
-  const shIM = new THREE.InstancedMesh(shGeo, shIMMat, M0B_HERO_IDS.length);
-  shIM.frustumCulled = false; scene.add(shIM);
-  const imM = new THREE.Matrix4(); const imC = new THREE.Color();
-
-  const actors = M0B_HERO_IDS.map((id, i) => {
-    const meta = ROSTER_BY_ID[id];
-    const [dx, dz, dry] = M0B_DESKS[id];
-    const chairDist = id === 'Bep' ? -0.62 : -0.60;
-    const [sx, sz] = id === 'QA' ? M0B_SPOTS.qaPatrol : rot2(dx, dz, dry, 0, chairDist);
+  // Keep full 320px GLBs for close-up hero/front chars on PC; lean LOD1 on Mate 20X & heavy Mate20X mesh!
+  const PC_HI = new Set(['Bep']);
+  const fsm = createLifeFsm(NEXT_ROSTER.map((m) => m.agent_id));
+  const actors = NEXT_ROSTER.map((meta, i) => {
+    const id = meta.agent_id;
+    const home = deskHome(id);
     const actor = createAvatarActor(meta, gltfLoader, {
-      shadowTex: null, useLod: IS_MOBILE,
-      onLoaded: () => { if (++loadedCount === M0B_HERO_IDS.length) onReady?.(); },
+      shadowTex: null,
+      useLod: IS_MOBILE || !PC_HI.has(id),
+      onLoaded: () => { if (++loadedCount === nAgents) onReady?.(); },
     });
-    actor.root.position.set(sx, 0, sz); actor.root.rotation.y = dry;
+    actor.root.position.set(home[0], 0, home[1]); actor.root.rotation.y = home[2];
     scene.add(actor.root);
     return {
-      meta, actor, id,
-      home: [sx, sz, id === 'QA' ? M0B_SPOTS.qaPatrol[2] : dry],
-      goal: [sx, sz, dry],
-      ry: dry, phase: i * 1.45,
-      state: 'working', action: 'working', sit: id !== 'QA', sub: 'Đang làm',
+      meta, actor, id, home,
+      goal: [...home], path: [], ry: home[2], phase: i * 1.15,
+      state: 'working', action: 'working', sit: true, seatY: 0.44, sub: 'Đang làm',
     };
   });
+  const byId = Object.fromEntries(actors.map((a) => [a.id, a]));
 
-  function applyEventTargets(instant = false) {
-    const by = Object.fromEntries(actors.map((a) => [a.id, a]));
-    const set = (id, goal, state, action, sit, sub) => {
-      const a = by[id]; if (!a) return;
-      a.goal = goal; a.state = state; a.action = action; a.sit = sit; a.sub = sub;
-      if (instant) {
-        a.actor.root.position.set(goal[0], 0, goal[1]);
-        a.ry = goal[2]; a.actor.root.rotation.y = goal[2];
-      }
-    };
-    if (eventMode === 'chat') {
-      // Bẹp & Ú ngồi gõ phím đúng ghế; Vịt Búp & QA đứng tán dóc uống nước bên pantry!
-      set('Bep', by.Bep.home, 'working', 'working', true, 'T-12 · Điều phối');
-      set('U',   by.U.home,   'working', 'working', true, 'T-12 · Đang code');
-      set('Vit', M0B_SPOTS.chatA, 'idle', 'chat', false, '☕ Tán dóc uống nước');
-      set('QA',  M0B_SPOTS.chatB, 'idle', 'chat', false, '☕ Nghỉ giải lao');
-    } else if (eventMode === 'highfive') {
-      // QA ĐẠT: đèn xanh, QA bước ra đập tay (high-five!) với Ú; Bẹp vỗ tay; Vịt ngồi làm việc!
-      set('Bep', by.Bep.home, 'working', 'clap', true, '👏 Chúc mừng QA ĐẠT');
-      set('U',   M0B_SPOTS.highfiveA, 'working', 'highfive', false, '★ Đập tay QA ĐẠT!');
-      set('QA',  M0B_SPOTS.highfiveB, 'reviewing', 'highfive', false, '★ T-12 QA ĐẠT!');
-      set('Vit', by.Vit.home, 'working', 'working', true, 'T-15 · Đang làm');
-    } else if (eventMode === 'qafail') {
-      // QA FAIL: đèn đỏ, QA ra bàn Ú chỉ màn hình trao đổi!
-      set('Bep', by.Bep.home, 'working', 'working', true, 'T-16 · Theo dõi');
-      set('U',   by.U.home,   'blocked', 'blocked', true, '⚠ T-12 · Sửa lỗi QA');
-      set('Vit', by.Vit.home, 'working', 'working', true, 'T-15 · Research');
-      set('QA',  M0B_SPOTS.qafailQA, 'reviewing', 'explain', false, '🔴 Trao đổi QA FAIL');
+  const sendTo = (a, pos, state, action, sit, seatY, sub, instant = false) => {
+    a.state = state; a.action = action; a.sit = sit; a.seatY = seatY; a.sub = sub;
+    const [gx, gz, gry] = pos;
+    a.goal = [gx, gz, gry];
+    if (instant) {
+      a.path = []; a.actor.root.position.set(gx, 0, gz); a.ry = gry; a.actor.root.rotation.y = gry;
     } else {
-      // Tất cả ngồi đúng ghế làm việc + QA cầm kính lúp kiểm tra trong phòng kính!
-      set('Bep', by.Bep.home, 'working', 'working', true, 'T-12 · Lập kế hoạch');
-      set('U',   by.U.home,   'working', 'working', true, 'T-12 · Gõ phím');
-      set('Vit', by.Vit.home, 'queued',  'working', true, 'T-15 · Đang làm');
-      set('QA',  M0B_SPOTS.qaPatrol, 'reviewing', 'reviewing', false, '🔍 T-10 · Đang QA');
+      const p = a.actor.root.position;
+      if (Math.hypot(gx - p.x, gz - p.z) > 0.12) a.path = buildWalkPath(p.x, p.z, gx, gz);
+      else a.path = [];
+    }
+  };
+
+  function applyTargets(instant = false) {
+    const snap = Object.fromEntries((data?.agents || []).map((x) => [x.agent_id, x]));
+    if (eventMode === 'chat') {
+      // Rich §3b office-life showcase: ping-pong rally + pantry chat + sofa gaming + yoga + balcony + nap!
+      const map = {
+        Bep:      ['yoga',       'idle'],
+        Vit:      ['pantry_a',   'idle'],
+        Lumi:     ['pantry_b',   'idle'],
+        Bup:      ['pingpong_a', 'idle'],
+        Aria:     ['pingpong_b', 'idle'],
+        AntiHome: ['sofa_l',     'idle'],
+        U:        ['sofa_r',     'idle'],
+        AntiWork: ['balcony',    'idle'],
+      };
+      for (const a of actors) {
+        if (map[a.id]) {
+          const [sk, st] = map[a.id]; const sl = LIFE_SLOTS[sk];
+          sendTo(a, sl.pos, st, sl.action, sl.sit, sl.seatY, sl.sub, instant);
+        } else if (a.id === 'Mate20X') {
+          const spn = SPECIAL_SPOTS.nap_bed;
+          sendTo(a, spn.pos, 'quota_locked', spn.action, spn.sit, spn.seatY, spn.sub, instant);
+        } else {
+          const spq = SPECIAL_SPOTS.qa_patrol;
+          sendTo(a, spq.pos, 'reviewing', spq.action, spq.sit, spq.seatY, spq.sub, instant);
+        }
+      }
+    } else if (eventMode === 'highfive') {
+      for (const a of actors) {
+        if (a.id === 'U') sendTo(a, SPECIAL_SPOTS.highfive_a.pos, 'working', 'highfive', false, 0.44, '★ Đập tay QA ĐẠT!', instant);
+        else if (a.id === 'QA') sendTo(a, SPECIAL_SPOTS.highfive_b.pos, 'reviewing', 'highfive', false, 0.44, '★ T-12 QA ĐẠT!', instant);
+        else if (a.id === 'Bep' || a.id === 'Lumi' || a.id === 'Aria') sendTo(a, a.home, 'working', 'clap', true, 0.44, '👏 Chúc mừng QA ĐẠT!', instant);
+        else if (a.id === 'Bup') sendTo(a, LIFE_SLOTS.pingpong_a.pos, 'idle', 'clap', false, 0.44, '👏 QA ĐẠT!', instant);
+        else if (a.id === 'Vit') sendTo(a, LIFE_SLOTS.pantry_a.pos, 'idle', 'clap', false, 0.44, '👏 QA ĐẠT!', instant);
+        else sendTo(a, a.home, 'working', 'working', true, 0.44, 'Đang làm', instant);
+      }
+    } else if (eventMode === 'standup') {
+      // 8h VN short standup huddle facing wall-mounted Planning Whiteboard (-0.95, -4.31)!
+      const ring = [
+        ['Bep', -0.95, -3.45, Math.PI, 'explain', '📋 Điều phối họp 8h'],
+        ['U',   -2.10, -1.62, Math.PI, 'chat', 'Họp đứng 8h'],
+        ['Vit', -1.35, -1.52, Math.PI, 'chat', 'Họp đứng 8h'],
+        ['Bup', -0.55, -1.52, Math.PI, 'chat', 'Họp đứng 8h'],
+        ['Lumi', 0.25, -1.60, Math.PI, 'chat', 'Họp đứng 8h'],
+        ['Aria', 1.05, -1.68, -2.7,    'chat', 'Họp đứng 8h'],
+        ['QA',   1.80, -1.85, -2.5,    'chat', 'Báo cáo QA'],
+      ];
+      const setIds = new Set(ring.map((r) => r[0]));
+      for (const [id, x, z, ry, act, sub] of ring) sendTo(byId[id], [x, z, ry], 'working', act, false, 0.44, sub, instant);
+      for (const a of actors) if (!setIds.has(a.id)) sendTo(a, a.home, 'working', 'working', true, 0.44, 'Trực hệ thống', instant);
+    } else if (eventMode === 'qafail') {
+      for (const a of actors) {
+        if (a.id === 'QA') sendTo(a, SPECIAL_SPOTS.qafail_qa.pos, 'blocked', 'explain', false, 0.44, '⚠ Trao đổi QA FAIL', instant);
+        else if (a.id === 'U') sendTo(a, a.home, 'blocked', 'blocked', true, 0.44, 'T-12 · Sửa lỗi QA', instant);
+        else sendTo(a, a.home, 'working', 'working', true, 0.44, STATE_LABELS.working, instant);
+      }
+    } else {
+      // 'auto': real canonical payload states + autonomous §3b idle FSM walking between zones!
+      // On initial vibrant showcase when no live agent is ping-ponging, seed attractive preferred slots.
+      const prefOrder = ['pingpong_a', 'pingpong_b', 'pantry_a', 'pantry_b', 'sofa_l', 'yoga', 'balcony', 'sofa_r', 'bookshelf', 'pet_cat'];
+      let pi = 0; let napTaken = false; let noticeTaken = false;
+      for (const a of actors) {
+        const info = snap[a.id];
+        const st = info?.state || (a.id === 'QA' ? 'reviewing' : (a.id === 'Vit' || a.id === 'Lumi') ? 'idle' : a.id === 'Mate20X' ? 'quota_locked' : a.id === 'Bup' ? 'waiting_operator' : 'working');
+        const tag = info?.taskRef ? `${info.taskRef} · ${STATE_LABELS[st]}` : STATE_LABELS[st];
+        if (st === 'idle') {
+          let sl = fsm.getSlot(a.id);
+          if (!sl) { const k = fsm.assignIdle(a.id, prefOrder[pi++ % prefOrder.length]); sl = k ? { key: k, ...LIFE_SLOTS[k] } : null; }
+          if (sl) sendTo(a, sl.pos, 'idle', sl.action, sl.sit, sl.seatY, sl.sub, instant);
+          else sendTo(a, a.home, 'idle', 'idle', true, 0.44, tag, instant);
+        } else {
+          fsm.release(a.id);
+          if (st === 'reviewing' && a.id === 'QA') sendTo(a, SPECIAL_SPOTS.qa_patrol.pos, st, 'reviewing', false, 0.44, info?.taskRef ? `${info.taskRef} · Đang QA` : '🔍 Đang QA', instant);
+          else if (st === 'waiting_operator' && !noticeTaken) { noticeTaken = true; sendTo(a, SPECIAL_SPOTS.notice.pos, st, 'waiting', false, 0.44, info?.taskRef ? `${info.taskRef} · Chờ duyệt` : '✋ Chờ anh duyệt', instant); }
+          else if (st === 'quota_locked' && !napTaken) { napTaken = true; sendTo(a, SPECIAL_SPOTS.nap_bed.pos, st, 'nap', true, 0.37, '💤 Hết hạn mức · ngủ trưa', instant); }
+          else if (st === 'blocked') sendTo(a, a.home, st, 'blocked', true, 0.44, tag, instant);
+          else if (st === 'offline') sendTo(a, a.home, st, 'idle', true, 0.44, 'Ngoại tuyến', instant);
+          else sendTo(a, a.home, st, st === 'queued' ? 'queued' : 'working', true, 0.44, a.id === 'Bep' ? 'T-12 · Lập kế hoạch' : tag, instant);
+        }
+      }
+      // Make sure in initial auto demo step 0, pair pantry chat & seat idle on sofa so nobody plays ping-pong alone!
+      const idleCount = actors.filter((a) => a.state === 'idle').length;
+      if (idleCount <= 1 && !data?.isLive) {
+        const pair = [['Vit', 'pantry_a'], ['Lumi', 'pantry_b'], ['AntiWork', 'balcony']];
+        for (const [id, sk] of pair) {
+          if (['working', 'queued', 'idle', 'offline'].includes(byId[id].state)) {
+            fsm.assignIdle(id, sk);
+            const sl = LIFE_SLOTS[sk];
+            sendTo(byId[id], sl.pos, 'idle', sl.action, sl.sit, sl.seatY, sl.sub, instant);
+          }
+        }
+      }
     }
     const evObj = LIFE_EVENTS.find((e) => e.id === eventMode) || LIFE_EVENTS[0];
-    showcase.updateWhiteboard(data, evObj.label, isNight());
-    onEventChange?.(eventMode, evObj.label);
+    office.updateWhiteboard(data, evObj.label, isNight());
+    onEventChange?.(eventMode);
   }
-  applyEventTargets(true);
+  applyTargets(true);
 
-  const _c = new THREE.Color();
   function syncDynamicLights(nb) {
-    _c.copy(bgDay).lerp(bgNight, nb);
-    scene.background.copy(_c);
-    scene.fog.color.copy(_c);
-    scene.fog.density = 0.008 + nb * 0.010;
-    scene.environmentIntensity = 0.62 - nb * 0.34;
-    // Match character lighting smoothly to Cycles Day sunlit vs Night warm pendant bake!
-    hemi.color.set(0xfff6e5).lerp(new THREE.Color(0x4a558c), nb);
-    hemi.groundColor.set(0xc9a98a).lerp(new THREE.Color(0x4a2f1a), nb);
-    hemi.intensity = 0.88 - nb * 0.46;
-    key.color.set(0xffe4b3).lerp(new THREE.Color(0xffbe73), nb);
-    key.position.set(-10 + nb * 10, 6.2 + nb * 2.5, -0.5 + nb * 1.5);
-    key.intensity = 1.52 - nb * 0.42;
-    rim.color.set(0xc2e2ff).lerp(new THREE.Color(0x60a5fa), nb);
-    rim.intensity = 0.56 - nb * 0.14;
-    if (bloom) { bloom.strength = 0.12 + nb * 0.24; bloom.threshold = 0.96 - nb * 0.12; }
-    if (vigPass) { vigPass.uniforms.uNight.value = nb; }
+    scene.background.copy(bgDay).lerp(bgNight, nb);
+    scene.fog.color.copy(scene.background);
+    hemi.color.set(0xfff4de).lerp(new THREE.Color(0x9fb8ef), nb);
+    hemi.groundColor.set(0xcba984).lerp(new THREE.Color(0x3a2c22), nb);
+    hemi.intensity = 1.32 - nb * 0.42;
+    key.color.set(0xffe1a8).lerp(new THREE.Color(0xffbe6e), nb);
+    key.intensity = 1.72 - nb * 0.48;
+    rim.color.set(0xd2ebff).lerp(new THREE.Color(0x60a5fa), nb);
+    rim.intensity = 0.72 - nb * 0.16;
+    if (bloom) { bloom.strength = 0.11 + nb * 0.24; bloom.threshold = 0.96 - nb * 0.14; }
+    if (vigPass) vigPass.uniforms.uNight.value = nb;
   }
   syncDynamicLights(nightBlend);
 
@@ -258,9 +305,9 @@ export function createOfficeScene({
     else camAnim = { pos: new THREE.Vector3(...p.pos), target: new THREE.Vector3(...p.target) };
   }
   function focusAgent(id, instant = false) {
-    const a = actors.find((x) => x.id === id); if (!a) return;
+    const a = byId[id]; if (!a) return;
     const p = a.actor.root.position;
-    const [cx, cz] = rot2(p.x, p.z, a.ry, 0.22, 2.25);
+    const [cx, cz] = rot2(p.x, p.z, a.ry, 0.24, 2.35);
     const gp = new THREE.Vector3(cx, 1.54, cz);
     const gt = new THREE.Vector3(p.x, a.sit ? 1.02 : 1.18, p.z);
     if (instant) { camAnim = null; camera.position.copy(gp); controls.target.copy(gt); controls.update(); }
@@ -268,8 +315,8 @@ export function createOfficeScene({
   }
   function setData(next) {
     data = next; dataAgeSec = next?.dataAgeSec ?? null;
-    const evObj = LIFE_EVENTS.find((e) => e.id === eventMode) || LIFE_EVENTS[0];
-    showcase.updateWhiteboard(data, evObj.label, isNight());
+    if (eventMode === 'auto') applyTargets(false);
+    else { const evObj = LIFE_EVENTS.find((e) => e.id === eventMode) || LIFE_EVENTS[0]; office.updateWhiteboard(data, evObj.label, isNight()); }
   }
   function fit() {
     const w = Math.max(1, container.clientWidth || 1); const h = Math.max(1, container.clientHeight || 1);
@@ -285,9 +332,8 @@ export function createOfficeScene({
     camera.position.copy(controls.target).add(off); controls.update();
   }
 
-  // Pointer pick + hover label reveal (Mục 2: chạm nhân vật → camera bay tới!)
   const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
-  let down = null; let lastHoverT = 0;
+  let down = null; let lastHover = 0;
   const on = (el, ev, fn, opt) => { el.addEventListener(ev, fn, opt); return () => el.removeEventListener(ev, fn, opt); };
   const hitAgent = (cx, cy) => {
     const r = canvas.getBoundingClientRect();
@@ -295,13 +341,13 @@ export function createOfficeScene({
     ray.setFromCamera(ndc, camera);
     return ray.intersectObjects(actors.map((a) => a.actor.root), true).find((h) => h.object.userData?.agentId)?.object.userData.agentId || null;
   };
-  const selectAgent = (id) => { selectedId = ROSTER_BY_ID[id] ? id : null; marker.visible = actors.some((a) => a.id === selectedId); };
+  const selectAgent = (id) => { selectedId = ROSTER_BY_ID[id] ? id : null; marker.visible = Boolean(selectedId && byId[selectedId]); };
 
   const offs = [
     on(canvas, 'pointerdown', (e) => { camAnim = null; down = [e.clientX, e.clientY]; }),
     on(canvas, 'pointermove', (e) => {
       if (IS_MOBILE || e.buttons) return;
-      const now = performance.now(); if (now - lastHoverT < 90) return; lastHoverT = now;
+      const now = performance.now(); if (now - lastHover < 90) return; lastHover = now;
       hoveredId = hitAgent(e.clientX, e.clientY);
       canvas.style.cursor = hoveredId ? 'pointer' : 'grab';
     }),
@@ -314,12 +360,8 @@ export function createOfficeScene({
   ];
 
   const aq = createAdaptiveQualityController({
-    initialDpr: renderer.getPixelRatio(), lowDpr: IS_MOBILE ? 0.9 : 1.0, fpsThreshold: 28, evalWindowMs: 3000, loadStartMs,
-    onChange: ({ dpr }) => {
-      usePost = false; // Keep 100% of the Cycles-baked lightmap! Only drop post-processing composer.
-      renderer.setPixelRatio(dpr);
-      fit();
-    },
+    initialDpr: renderer.getPixelRatio(), lowDpr: IS_MOBILE ? 0.9 : 1.0, fpsThreshold: 26, evalWindowMs: 3000, loadStartMs,
+    onChange: ({ dpr }) => { usePost = false; renderer.setPixelRatio(dpr); fit(); },
   });
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -331,49 +373,74 @@ export function createOfficeScene({
     const dt = Math.min(0.1, Math.max(0.001, (t - lastT) / 1000)); lastT = t; time += dt;
     if (dataAgeSec !== null) dataAgeSec += dt;
 
-    // Smooth Day <-> Night lightmap crossfade (0.8s glide!)
     const targetNight = isNight() ? 1 : 0;
     if (Math.abs(targetNight - nightBlend) > 0.002) {
       nightBlend += (targetNight - nightBlend) * Math.min(1, dt * 4.5);
       syncDynamicLights(nightBlend);
     }
 
-    shIMMat.opacity = 0.36 * (1 - nightBlend * 0.35);
-    for (let ai = 0; ai < actors.length; ai++) {
-      const a = actors[ai];
-      const p = a.actor.root.position; const [gx, gz, gry] = a.goal;
-      const dx = gx - p.x; const dz = gz - p.z; const dist = Math.hypot(dx, dz);
-      const moving = dist > 0.06 && !reduced;
-      if (moving) {
-        const st = Math.min(dist, 2.2 * dt);
-        p.x += (dx / dist) * st; p.z += (dz / dist) * st;
-        a.ry += angDiff(a.ry, Math.atan2(dx, dz)) * Math.min(1, dt * 8);
+    // Autonomous §3b FSM: idle agents periodically pick new activities & stroll along aisles!
+    if (eventMode === 'auto' && !reduced) {
+      const idleIds = actors.filter((a) => a.state === 'idle').map((a) => a.id);
+      const swaps = fsm.step(dt, idleIds);
+      for (const [id, sk] of swaps) {
+        const sl = LIFE_SLOTS[sk];
+        if (sl && byId[id]) sendTo(byId[id], sl.pos, 'idle', sl.action, sl.sit, sl.seatY, sl.sub, false);
+      }
+    }
+
+    shIMMat.opacity = 0.42 * (1 - nightBlend * 0.35);
+    let ppCount = 0; let panCount = 0; let napOn = false;
+    for (let i = 0; i < actors.length; i++) {
+      const a = actors[i]; const p = a.actor.root.position;
+      let moving = false;
+      if (a.path.length && !reduced) {
+        const [wx, wz] = a.path[0];
+        const dx = wx - p.x; const dz = wz - p.z; const d = Math.hypot(dx, dz);
+        if (d > 0.08) {
+          moving = true;
+          const st = Math.min(d, 2.15 * dt);
+          p.x += (dx / d) * st; p.z += (dz / d) * st;
+          a.ry += angDiff(a.ry, Math.atan2(dx, dz)) * Math.min(1, dt * 9);
+        } else {
+          p.x = wx; p.z = wz; a.path.shift();
+          moving = a.path.length > 0;
+        }
       } else {
-        p.x = gx; p.z = gz;
-        a.ry += angDiff(a.ry, gry) * Math.min(1, dt * 8);
+        p.x = a.goal[0]; p.z = a.goal[1];
+        a.ry += angDiff(a.ry, a.goal[2]) * Math.min(1, dt * 8);
       }
       a.actor.root.rotation.y = a.ry;
-      imM.makeTranslation(p.x, 0.020, p.z); ringIM.setMatrixAt(ai, imM);
-      ringIM.setColorAt(ai, imC.set(STATE_COLORS[a.state] || a.meta.color));
-      if (!a.sit || moving) imM.makeTranslation(p.x, 0.018, p.z);
-      else imM.makeScale(0, 0, 0);
-      shIM.setMatrixAt(ai, imM);
+      if (a.action === 'pingpong' && !moving) ppCount++;
+      if (a.action === 'chat' && !moving && p.x < -3.8 && p.z < -2.3) panCount++;
+      if (a.action === 'nap' && !moving) napOn = true;
+
+      imM.makeTranslation(p.x, 0.022, p.z); ringIM.setMatrixAt(i, imM);
+      // Tint floor ring by canonical state (instant 3-second readability!)
+      ringIM.setColorAt(i, imC.set(STATE_COLORS[a.state] || a.meta.color));
+      if (!a.sit || moving) imM.makeTranslation(p.x, 0.019, p.z); else imM.makeScale(0, 0, 0);
+      shIM.setMatrixAt(i, imM);
+
       const camDist = camera.position.distanceTo(p);
-      // Show big bold name label ONLY when zoomed close (< 4.5m), hovered, or selected (hide foreground bystander in highfive shot!)
-      const hideBg = eventMode === 'highfive' && a.action !== 'highfive' && a.id !== hoveredId && a.id !== selectedId && camDist < 3.6;
-      const showLabel = !hideBg && (camDist < 4.5 || a.id === hoveredId || a.id === selectedId);
+      const hideBg = eventMode === 'highfive' && a.action !== 'highfive' && a.id !== hoveredId && a.id !== selectedId && camDist < 4.5;
+      const showLabel = !hideBg && (camDist < 4.9 || a.id === hoveredId || a.id === selectedId);
       a.actor.updatePose({
         state: a.state, action: a.action, sit: a.sit, moving,
-        t: time + a.phase, dt, amp, seatY: 0.44, camDist, showLabel,
+        t: time + a.phase, dt, amp, seatY: a.seatY, camDist, showLabel,
         nightBlend, labelSub: a.sub || STATE_LABELS[a.state],
       });
-      if (a.id === selectedId) marker.position.set(p.x, 0.025, p.z);
+      if (a.id === selectedId) marker.position.set(p.x, 0.026, p.z);
     }
     ringIM.instanceMatrix.needsUpdate = true;
     if (ringIM.instanceColor) ringIM.instanceColor.needsUpdate = true;
     shIM.instanceMatrix.needsUpdate = true;
 
-    showcase.update(time, nightBlend, eventMode, amp);
+    office.update(time, nightBlend, eventMode, amp, {
+      pingPongActive: ppCount >= 2,
+      pantryChatActive: panCount >= 2,
+      napActive: napOn,
+      remoteOffline: byId.AntiWork?.state === 'offline',
+    });
 
     if (camAnim) {
       const ck = Math.min(1, 1 - Math.exp(-dt * 6));
@@ -395,32 +462,31 @@ export function createOfficeScene({
   offs.push(on(document, 'visibilitychange', () => { if (document.hidden) { stop(); aq.pause(performance.now()); } else { aq.resume(performance.now()); start(); } }));
   offs.push(on(canvas, 'webglcontextlost', (e) => { e.preventDefault(); destroy(); onFallback?.('webgl-context-lost'); }));
   const ro = new ResizeObserver(fit); ro.observe(container);
-  onTimeChange?.(timeMode, isNight());
-  fit();
+  onTimeChange?.(timeMode, isNight()); fit();
   if (!document.hidden) start(); else aq.pause();
 
   let dead = false;
   function destroy() {
     if (dead) return; dead = true; stop(); ro.disconnect(); for (const o of offs) o();
-    controls.dispose(); for (const a of actors) a.actor.dispose(); showcase.dispose();
+    controls.dispose(); for (const a of actors) a.actor.dispose(); office.dispose();
     draco.dispose(); shadowTex.dispose(); roomEnv.dispose(); env.day?.dispose(); env.night?.dispose(); pmrem.dispose();
-    marker.geometry.dispose(); markerMat.dispose(); ringGeo.dispose(); ringIMMat.dispose(); shGeo.dispose(); shIMMat.dispose(); composer?.dispose?.(); renderer.dispose(); canvas.remove();
+    marker.geometry.dispose(); markerMat.dispose(); ringGeo.dispose(); ringIMMat.dispose(); shGeo.dispose(); shIMMat.dispose();
+    composer?.dispose?.(); renderer.dispose(); canvas.remove();
   }
 
   return {
     setData, selectAgent, zoomBy, resetCamera: () => setCameraPreset('wide'), setCameraPreset, focusAgent,
     setTimeMode(m, instant = false) {
       timeMode = m === 'day' || m === 'night' ? m : 'auto';
-      const n = isNight();
-      scene.environment = (n ? env.night : env.day) || roomEnv;
+      const n = isNight(); scene.environment = (n ? env.night : env.day) || roomEnv;
       if (instant) { nightBlend = n ? 1 : 0; syncDynamicLights(nightBlend); }
       const evObj = LIFE_EVENTS.find((e) => e.id === eventMode) || LIFE_EVENTS[0];
-      showcase.updateWhiteboard(data, evObj.label, n);
+      office.updateWhiteboard(data, evObj.label, n);
       onTimeChange?.(timeMode, n);
     },
     setEventMode(ev, instant = false) {
       if (!LIFE_EVENTS.some((x) => x.id === ev)) return;
-      eventMode = ev; applyEventTargets(instant);
+      eventMode = ev; applyTargets(instant);
     },
     getEventMode: () => eventMode,
     getTimeMode: () => ({ mode: timeMode, night: isNight() }),
@@ -429,9 +495,9 @@ export function createOfficeScene({
       drawCalls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
       postFx: usePost,
-      roomLoaded: showcase.isLoaded(),
+      roomLoaded: office.isLoaded(),
       loadedAvatars: loadedCount,
-      totalAvatars: M0B_HERO_IDS.length,
+      totalAvatars: nAgents,
       night: isNight(),
       eventMode,
       dataAgeSec,

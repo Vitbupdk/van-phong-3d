@@ -78,12 +78,13 @@ function enhanceMaterial(mat) {
     side: isHair || k === 'cloth' ? THREE.DoubleSide : mat.side,
     roughness: isEye ? 0.08 : isSkin ? 0.58 : isHair ? 0.34 : 0.76,
     metalness: isHair ? 0.06 : 0.01,
-    envMapIntensity: isEye ? 1.25 : isHair ? 0.78 : 0.52,
+    envMapIntensity: isEye ? 1.35 : isHair ? 0.92 : 0.68,
   });
   if (map) {
-    m.emissive.set(isSkin ? 0xffe9d8 : 0xffffff);
+    // Subtle luminous warmth lift so all 10 characters pop crisply in wide diorama view!
+    m.emissive.set(isSkin ? 0xffe8d6 : 0xffffff);
     m.emissiveMap = map;
-    m.emissiveIntensity = isEye ? 0.28 : isSkin ? 0.12 : isHair ? 0.06 : 0.05;
+    m.emissiveIntensity = isEye ? 0.30 : isSkin ? 0.13 : isHair ? 0.08 : 0.07;
   }
   m.userData.base = { em: m.emissiveIntensity, col: m.color.clone(), tr: m.transparent, op: m.opacity };
   return m;
@@ -245,11 +246,11 @@ export function createAvatarActor(meta, loader, { onLoaded, shadowTex, useLod = 
     // Reset & apply realistic blinking + emotion morphs
     for (const m of rig.byIdx.values()) if (m.morphTargetInfluences) m.morphTargetInfluences.fill(0);
     const bc = (t * 0.29 + meta.agent_id.charCodeAt(0) * 0.41) % 1;
-    expr('blink', action === 'quota_locked' ? 1 : state === 'offline' ? 0.85 : bc > 0.96 ? Math.sin(((bc - 0.96) / 0.04) * Math.PI) : 0);
-    if (action === 'highfive' || action === 'clap' || state === 'waiting_operator') expr('happy', 0.88);
-    else if (action === 'chat' || action === 'idle') expr('happy', 0.45);
-    else if (action === 'working') expr('relaxed', 0.28);
-    else if (action === 'blocked') expr('sad', 0.8);
+    expr('blink', action === 'nap' || action === 'quota_locked' ? 1 : state === 'offline' ? 0.85 : bc > 0.96 ? Math.sin(((bc - 0.96) / 0.04) * Math.PI) : 0);
+    if (action === 'highfive' || action === 'clap' || action === 'pingpong' || action === 'waiting') expr('happy', 0.86);
+    else if (action === 'chat' || action === 'game' || action === 'stretch' || action === 'balcony' || action === 'idle') expr('happy', 0.50);
+    else if (action === 'working' || action === 'read') expr('relaxed', 0.30);
+    else if (action === 'blocked') expr('sad', 0.82);
 
     const br = Math.sin(t * 2.0) * 0.018 * amp;
 
@@ -358,6 +359,43 @@ export function createAvatarActor(meta, loader, { onLoaded, shadowTex, useLod = 
       sb('leftUpperArm', -1.12, -0.35, -0.55, k); sb('leftLowerArm', -0.25, -1.65, 0, k);
       sb('rightUpperArm', -1.12, 0.35, 0.55, k); sb('rightLowerArm', -0.25, 1.65, 0, k);
       props.excl.position.y = 1.54 + Math.sin(t * 6) * 0.06 * amp;
+    } else if (action === 'pingpong') {
+      const sw = Math.sin(t * 4.2) * amp;
+      sb('hips', 0.08, sw * 0.22, 0, k); sb('spine', 0.14 + br, sw * 0.24, 0, k); sb('chest', 0.06, sw * 0.18, 0, k);
+      sb('neck', -0.06, 0, 0, k); sb('head', -0.08, -sw * 0.18, 0, k);
+      sb('leftUpperArm', -0.35, -0.2, -1.02, k); sb('leftLowerArm', -0.45, -0.7, 0, k);
+      sb('rightUpperArm', -0.58 + sw * 0.38, 0.52 + sw * 0.58, 0.72, k);
+      sb('rightLowerArm', -0.38, 0.85 + sw * 0.42, 0, k);
+    } else if (action === 'game') {
+      const ch = Math.sin(t * 6.5) * 0.12 * amp;
+      sb('hips', -0.06, 0, 0, k); sb('spine', 0.08 + br, ch * 0.4, 0, k); sb('chest', 0.04, 0, 0, k);
+      sb('neck', 0, 0, 0, k); sb('head', 0.06 + ch * 0.3, Math.sin(t * 1.9) * 0.16 * amp, ch * 0.25, k);
+      sb('leftUpperArm', -0.55 + ch, -0.25, -1.08, k); sb('leftLowerArm', -0.55, -1.15, 0, k);
+      sb('rightUpperArm', -0.55 - ch, 0.25, 1.08, k); sb('rightLowerArm', -0.55, 1.15, 0, k);
+    } else if (action === 'stretch') {
+      const st = Math.sin(t * 1.7) * amp;
+      sb('hips', 0, 0, st * 0.06, k); sb('spine', -0.05, 0, st * 0.14, k); sb('chest', -0.06, 0, st * 0.12, k);
+      sb('neck', -0.04, 0, 0, k); sb('head', -0.10, st * 0.12, st * 0.08, k);
+      sb('leftUpperArm', -0.2, -0.4, 0.78 + st * 0.22, k); sb('leftLowerArm', 0, -0.35, 0.2, k);
+      sb('rightUpperArm', -0.2, 0.4, -0.78 + st * 0.22, k); sb('rightLowerArm', 0, 0.35, -0.2, k);
+    } else if (action === 'nap' || action === 'quota_locked') {
+      const nd = Math.sin(t * 1.3) * 0.05 * amp;
+      sb('hips', -0.18, 0, 0, k); sb('spine', -0.16 + br * 1.4, 0, 0.08, k); sb('chest', -0.10, 0, 0.08, k);
+      sb('neck', 0.16, 0, 0.14, k); sb('head', 0.26 + nd, 0.18, 0.22, k);
+      sb('leftUpperArm', -0.22, -0.15, -1.18, k); sb('leftLowerArm', -0.5, -0.85, 0, k);
+      sb('rightUpperArm', -0.22, 0.15, 1.18, k); sb('rightLowerArm', -0.5, 0.85, 0, k);
+    } else if (action === 'waiting') {
+      const wv = Math.sin(t * 5.8) * 0.26 * amp;
+      sb('hips', 0, 0, 0, k); sb('spine', 0.02 + br, 0, 0, k); sb('chest', 0, 0, 0, k);
+      sb('neck', 0, 0, 0, k); sb('head', -0.05, Math.sin(t * 1.8) * 0.15 * amp, 0.08, k);
+      sb('leftUpperArm', 0.05, -0.08, -1.24, k); sb('leftLowerArm', -0.18, -0.3, 0, k);
+      sb('rightUpperArm', -0.1, 1.15, -0.88, k); sb('rightLowerArm', 0, 0.15, -0.55 + wv, k);
+    } else if (action === 'balcony' || action === 'read') {
+      const rd = action === 'read';
+      sb('hips', 0.04, 0, 0, k); sb('spine', rd ? 0.08 : 0.12 + br, 0, 0, k); sb('chest', 0.04, 0, 0, k);
+      sb('neck', 0, 0, 0, k); sb('head', rd ? 0.22 : -0.04, Math.sin(t * 0.7) * 0.22 * amp, 0, k);
+      sb('leftUpperArm', rd ? -0.52 : -0.36, -0.18, -1.08, k); sb('leftLowerArm', -0.58, -0.92, 0, k);
+      sb('rightUpperArm', rd ? -0.52 : -0.36, 0.18, 1.08, k); sb('rightLowerArm', -0.58, 0.92, 0, k);
     } else {
       sb('hips', 0, 0, 0, k); sb('spine', 0.02 + br, 0, 0, k); sb('chest', 0, 0, 0, k);
       sb('neck', 0, 0, 0, k); sb('head', 0, 0.12 * Math.sin(t * 0.8) * amp, 0, k);
@@ -371,6 +409,6 @@ export function createAvatarActor(meta, loader, { onLoaded, shadowTex, useLod = 
     isLoaded: () => Boolean(rig),
     updateLabel: (sub, col, night) => label.update(meta, sub || STATE_LABELS[meta.state] || '', col || meta.color, night),
     updatePose,
-    dispose() { dead = true; label.dispose(); ring.geometry.dispose(); ringMat.dispose(); if (rig) for (const m of rig.mats) m.dispose(); else ph.userData.dispose?.(); },
+    dispose() { dead = true; label.dispose(); ringMat?.dispose(); if (rig) for (const m of rig.mats) m.dispose(); else ph.userData.dispose?.(); },
   };
 }

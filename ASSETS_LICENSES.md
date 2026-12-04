@@ -7,20 +7,22 @@
 
 ## 1. 10 Nhân vật 3D (Rigged Humanoid GLB — `assets/models/chars/` & chân dung `assets/avatars/`)
 
-Tất cả 10 file `.glb` được tối ưu từ `.vrm` gốc bằng `@gltf-transform` (rút gọn morph thừa, giữ 4 biểu cảm `blink`/`happy`/`relaxed`/`sad`, giữ nguyên 100% độ chi tiết mesh khuôn mặt, **gộp primitive theo vật liệu** và **đóng gói texture atlas cho thân + tóc** ở 4 nhân vật khu mẫu M0b giúp hạ từ `68` xuống `50` primitive, nén WebP + `EXT_meshopt_compression`). Kèm 4 bản `*_lod.glb` (mobile LOD1 tự nạp trên Android/iOS, giảm ~35–40% tam giác, giữ đủ `3` skin & `22` xương humanoid).
+Tất cả 10 file `.glb` được tối ưu từ `.vrm` gốc bằng `@gltf-transform` (rút gọn morph thừa, giữ 4 biểu cảm `blink`/`happy`/`relaxed`/`sad`, **đóng gói texture atlas cho thân (`Body`), tóc (`Hair`) và nhóm `OPAQUE` khuôn mặt** — giữ nguyên `BLEND` lông mày/mi/mắt sáng & morph — giúp giảm từ **`827` gốc → `166` (M0) → `92` primitives (M1, -89%)**, nén WebP + `EXT_meshopt_compression`). Đủ **10 bản `*_lod.glb`** (`2.54 MB` tổng, `80.0k` tris, tự nạp trên mobile và nhân vật xa trên PC, giữ đủ `skins` & `22` xương humanoid).
 
 | Agent ID | Tên hiển thị | Tệp đích (`KB`) | Triangles (gốc → nén / LOD1) | Primitives | Mẫu gốc | Tác giả | Giấy phép (xác minh từ header VRM) | Nguồn |
 | :--- | :--- | :--- | ---: | ---: | :--- | :--- | :--- | :--- |
-| `Bep` | Chị Bẹp | `bep.glb` (503 KB) · `bep_lod.glb` (311 KB) | 33,758 → 11,670 / 7,212 | 12 | `Darkness_Shibu.vrm` | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Darkness_Shibu.vrm) · [VRoid License](https://vroid.pixiv.help/hc/en-us/articles/4402614652569-Do-VRoid-Studio-s-sample-models-come-with-conditions-of-use-) |
-| `U` | Ú | `u.glb` (478 KB) · `u_lod.glb` (308 KB) | 26,130 → 10,746 / 6,762 | 13 | `Vita.vrm` | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Vita.vrm) |
-| `Vit` | Vịt Búp | `vit.glb` (471 KB) · `vit_lod.glb` (323 KB) | 25,834 → 11,620 / 8,454 | 12 | `Vivi.vrm` | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Vivi.vrm) |
-| `Bup` | Búp | `bup.glb` (406 KB) | 28,928 → 10,864 | 17 | `Victoria_Rubin.vrm` | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Victoria_Rubin.vrm) |
-| `Lumi` | Lumi | `lumi.glb` (361 KB) | 27,068 → 10,784 | 15 | `HairSample_Female.vrm` *(chỉnh tông tóc đồng & áo xanh ngọc)* | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/HairSample_Female.vrm) |
-| `Aria` | Aria | `aria.glb` (401 KB) | 34,395 → 11,667 | 18 | `Sendagaya_Shibu.vrm` | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Sendagaya_Shibu.vrm) |
-| `QA` | QA | `qa.glb` (446 KB) · `qa_lod.glb` (300 KB) | 31,211 → 10,889 / 7,011 | 13 | `Sendagaya_Shino.vrm` | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Sendagaya_Shino.vrm) |
-| `AntiHome` | Anti Home | `antihome.glb` (411 KB) | 39,548 → 12,868 | 18 | `Sakurada_Fumiriya.vrm` | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Sakurada_Fumiriya.vrm) |
-| `AntiWork` | Anti Work | `antiwork.glb` (362 KB) | 24,858 → 10,764 | 15 | `HairSample_Male.vrm` *(chỉnh tông tóc xanh đen & áo lam)* | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/HairSample_Male.vrm) |
-| `Mate20X` | Mate 20X | `mate20x.glb` (465 KB) | 45,058 → 20,685 | 15 | `Seed-san.vrm` *(gỡ mesh `robo_arm` vướng bàn)* | **VirtualCast, Inc.** | **VRM Public License 1.0** (`commercial: corporation`, `allowRedistribution: true`, `allowModificationRedistribution`, **ghi công bắt buộc**) | [vrm-c/vrm-specification](https://github.com/vrm-c/vrm-specification/tree/master/samples/Seed-san) · [VRM License 1.0](https://vrm.dev/en/licenses/1.0/index) |
+| `Bep` | Chị Bẹp | `bep.glb` (449 KB) · `bep_lod.glb` (257 KB) | 33,758 → 11,670 / 6,966 | 9 | `Darkness_Shibu.vrm` | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Darkness_Shibu.vrm) · [VRoid License](https://vroid.pixiv.help/hc/en-us/articles/4402614652569-Do-VRoid-Studio-s-sample-models-come-with-conditions-of-use-) |
+| `U` | Ú | `u.glb` (428 KB) · `u_lod.glb` (257 KB) | 26,130 → 10,746 / 6,546 | 10 | `Vita.vrm` | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Vita.vrm) |
+| `Vit` | Vịt Búp | `vit.glb` (420 KB) · `vit_lod.glb` (271 KB) | 25,834 → 11,620 / 8,280 | 9 | `Vivi.vrm` | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Vivi.vrm) |
+| `Bup` | Búp | `bup.glb` (414 KB) · `bup_lod.glb` (248 KB) | 28,928 → 10,864 / 6,688 | 10 | `Victoria_Rubin.vrm` | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Victoria_Rubin.vrm) |
+| `Lumi` | Lumi | `lumi.glb` (346 KB) · `lumi_lod.glb` (231 KB) | 27,068 → 10,784 / 7,470 | 10 | `HairSample_Female.vrm` *(chỉnh tông tóc đồng & áo xanh ngọc)* | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/HairSample_Female.vrm) |
+| `Aria` | Aria | `aria.glb` (400 KB) · `aria_lod.glb` (246 KB) | 34,395 → 11,667 / 7,121 | 9 | `Sendagaya_Shibu.vrm` | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Sendagaya_Shibu.vrm) |
+| `QA` | QA | `qa.glb` (400 KB) · `qa_lod.glb` (249 KB) | 31,211 → 10,889 / 6,797 | 10 | `Sendagaya_Shino.vrm` | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Sendagaya_Shino.vrm) |
+| `AntiHome` | Anti Home | `antihome.glb` (408 KB) · `antihome_lod.glb` (247 KB) | 39,548 → 12,868 / 7,480 | 9 | `Sakurada_Fumiriya.vrm` | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Sakurada_Fumiriya.vrm) |
+| `AntiWork` | Anti Work | `antiwork.glb` (352 KB) · `antiwork_lod.glb` (225 KB) | 24,858 → 10,764 / 6,928 | 9 | `HairSample_Male.vrm` *(chỉnh tông tóc xanh đen & áo lam)* | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/HairSample_Male.vrm) |
+| `Mate20X` | Mate 20X | `mate20x.glb` (484 KB) · `mate20x_lod.glb` (308 KB) | 45,058 → 20,685 / 15,709 | 7 | `Seed-san.vrm` *(gỡ mesh `robo_arm` vướng bàn)* | **VirtualCast, Inc.** | **VRM Public License 1.0** (`commercial: corporation`, `allowRedistribution: true`, `allowModificationRedistribution`, **ghi công bắt buộc**) | [vrm-c/vrm-specification](https://github.com/vrm-c/vrm-specification/tree/master/samples/Seed-san) · [VRM License 1.0](https://vrm.dev/en/licenses/1.0/index) |
+
+*(Ghi chú thẩm định M1: đã kiểm tra header VRM và tài liệu chính thức của `AvatarSample_A/B/C` trong `vroid/stable` — không phải CC0 (`licenseName: Other`), nên không thay thế `Seed-san` và giữ nguyên bộ **9 VRoid Beta CC0 1.0 + 1 `Seed-san` VRM Public License 1.0** đã xác minh đầy đủ, khác biệt rõ kiểu dáng.)*
 
 > **Ghi công (Attribution):** Mô hình `Seed-san` (`assets/models/chars/mate20x.glb` và `assets/avatars/Mate20X.webp`) thuộc bản quyền **VirtualCast, Inc.**, sử dụng, tối ưu và phân phối lại theo **VRM Public License 1.0** (`https://vrm.dev/en/licenses/1.0/index`).
 >
@@ -28,17 +30,17 @@ Tất cả 10 file `.glb` được tối ưu từ `.vrm` gốc bằng `@gltf-tra
 
 ---
 
-## 1b. Khu mẫu M0b Cycles Baked (`assets/models/m0b/`) — Tự dựng + Lightmap Cycles
+## 1b. Toàn văn phòng M1 Cycles Baked (`assets/models/m1/`) — 9 khu + §3b
 
-Toàn bộ kiến trúc và nội thất tĩnh khu mẫu (sàn gỗ sồi sáng pha `herringbone_parquet` CC0, tường cắt góc nhà búp bê, khung cửa sổ 4×2, thảm pastel viền mềm, bàn điều phối hồng vỏ sò của Chị Bẹp, 2 bàn maker gỗ sồi, ghế xoay công thái học, quầy pantry có máy pha cà phê & bình nước, kệ sách, 3 tranh tường procedural, khung nhôm phòng kính QA, 5 chậu gốm, 3 đèn thả trần, đệm mèo) được **tự dựng procedural** bởi [`scripts/blender/bake_m0b_showcase.py`](./scripts/blender/bake_m0b_showcase.py), bake ánh sáng ngày & đêm bằng **Blender 3.6.23 LTS Cycles CPU + OpenImageDenoise** (`1280×1280`, 36 adaptive samples, Filmic `Medium High Contrast`), rồi gộp thành **1 primitive duy nhất (`1` draw call)**.
+Toàn bộ kiến trúc và nội thất tĩnh **`12.4 m × 8.8 m`** (sàn gỗ sồi mật ong `herringbone_parquet` CC0, rèm cam đất xếp ly, 7 thảm hoa văn procedural `UVArt`, 6 tranh treo tường màu rực rỡ, 10 ghế xoay màu riêng từng Agent, bàn điều phối hồng vỏ sò Chị Bẹp, 5 bàn maker, phòng kỹ sư R4 3 màn hình, phòng máy 2 tủ server + giá sạc Mate 20X, bàn làm từ xa laptop cạnh cửa sổ 6×2, pantry + kệ sách cầu vồng, ban công gỗ teak trồng hoa, góc thể dục yoga/xe đạp/tạ, giường ngủ trưa, sofa cam đất + bàn cờ vua + tay cầm game, bàn bóng bàn xanh dương, 5 đèn thả màu & dây đèn ấm) được **tự dựng procedural** bởi [`scripts/blender/bake_m1_office.py`](./scripts/blender/bake_m1_office.py), bake ánh sáng ngày & đêm bằng **Blender 3.6.23 LTS Cycles CPU + OpenImageDenoise** (`1536×1536`, 30 adaptive samples, Filmic `Medium High Contrast`, `5m46s`), gộp thành **1 primitive duy nhất (`1` draw call)**.
 
 | Tệp | Kích thước | Thông số | Giấy phép |
 | :--- | ---: | :--- | :--- |
-| `assets/models/m0b/room_baked.glb` | 441.4 KB (`451,992 B`) | `29,072` tris, `1` primitive (`EXT_meshopt_compression`) | Tự dựng procedural (thuộc repo; tex sàn gốc Poly Haven CC0) |
-| `assets/models/m0b/bake_day.webp` | 178.6 KB (`182,916 B`) | `1280×1280` WebP q=90 (Cycles ngày + nắng xiên + AO) | Sản phẩm bake tự dựng (dùng Blender 3.6 LTS — GPL-3.0 chỉ áp dụng cho phần mềm, không áp lên file xuất) |
-| `assets/models/m0b/bake_night.webp` | 141.9 KB (`145,298 B`) | `1280×1280` WebP q=90 (Cycles đêm + đèn thả ấm + AO) | Sản phẩm bake tự dựng |
+| `assets/models/m1/room_baked.glb` | 509.2 KB | `25,784` tris, `1` primitive (`EXT_meshopt_compression`) | Tự dựng procedural (thuộc repo; tex gỗ gốc Poly Haven CC0) |
+| `assets/models/m1/bake_day.webp` | 405.2 KB | `1536×1536` WebP q=90 (Cycles ngày nắng ấm + AO + hoa văn thảm/tranh) | Sản phẩm bake tự dựng (Blender GPL-3.0 không áp lên file xuất) |
+| `assets/models/m1/bake_night.webp` | 327.3 KB | `1536×1536` WebP q=90 (Cycles đêm đèn dây + 5 đèn thả ấm + AO) | Sản phẩm bake tự dựng |
 
-*(Tổng gói khu mẫu bake: **`761.9 KB`**. Lưu ý: gói portable Blender 3.6.23 LTS nằm trong `tmp/` bị `.gitignore` chặn, không commit vào repo.)*
+*(Tổng gói toàn văn phòng bake: **`1.21 MB`**.)*
 
 ---
 
@@ -68,7 +70,7 @@ Tất cả được tải từ API chính thức **Poly Haven** (`api.polyhaven.
 | `assets/textures/wood_albedo.webp`, `wood_rough.webp` | 41 KB + 7 KB (`512×512`) | `herringbone_parquet` | **CC0 1.0 Universal** | [polyhaven.com/a/herringbone_parquet](https://polyhaven.com/a/herringbone_parquet) |
 | `assets/textures/oak_albedo.webp`, `oak_rough.webp` | 25 KB + 49 KB (`512×512`) | `oak_veneer_01` | **CC0 1.0 Universal** | [polyhaven.com/a/oak_veneer_01](https://polyhaven.com/a/oak_veneer_01) |
 
-*(Vách kính QA động, dải LED trạng thái, bầu trời ngày/đêm ngoài cửa sổ, nắng xiên cộng hưởng, 4 màn hình code cuộn gộp atlas, bảng trắng kế hoạch Chị Bẹp, biển `MUSE NEXT · STUDIO 3D`, hạt bụi nắng/khói cà phê/pháo giấy, bóng chat, 4 nhãn khu mở rộng mục 3b gộp atlas, mèo văn phòng `Miu`, kính lúp, cốc nước và icon trạng thái được **tự dựng procedural** trong `src/showcase-m0b.js` và `src/avatar-rig.js`.)*
+*(Vách kính QA & lan can kính ban công động, đèn beacon trạng thái QA nhỏ gọn, LED tủ server, bầu trời ngày/đêm 6×2, nắng xiên cộng hưởng, 14 màn hình code/TV gộp atlas, bảng trắng kế hoạch & bảng thông báo treo sát tường, biển `MUSE NEXT · STUDIO 3D`, 12 nhãn khu dán sàn trong phòng, bóng bàn cam nảy, tập hồ sơ bay maker→QA, hạt bụi nắng/đèn dây/khói cà phê/pháo giấy, mèo `Miu` đi dạo được **tự dựng procedural** trong `src/office-m1.js`, `src/life-fsm.js` và `src/avatar-rig.js`.)*
 
 ---
 

@@ -5,11 +5,11 @@ import { createPerfHud } from './perf-hud.js';
 import { renderFallbackView } from './fallback-view.js';
 
 export const VIEWS = ['3d', '2d', 'text'];
-const CAM_CYCLE = ['wide', 'close', 'pantry', 'highfive', 'closeU'];
+const CAM_CYCLE = ['wide', 'close', 'life3b', 'pantry', 'highfive'];
 
 export function createOfficeView({
   root, view = '3d', perf = false, timeMode = 'auto', camPreset = 'wide',
-  eventMode = 'chat', manifest, onSelectAgent, onViewChange,
+  eventMode = 'auto', manifest, onSelectAgent, onViewChange,
 } = {}) {
   const stage = h('div', { class: 'vp3d-stage' });
   const btn = (label, title, fn) => h('button', { type: 'button', class: 'vp3d-ctl', title, 'aria-label': title, onclick: fn }, label);
@@ -34,7 +34,7 @@ export function createOfficeView({
   const perfBtn = btn('FPS', 'Bật/tắt Perf HUD', () => togglePerf());
 
   // Mục 3b interactive office-life event bar (bottom-left over canvas)
-  const shortEvt = { chat: '☕ Tán dóc', highfive: '★ Đập tay QA', work: '💻 Làm việc', qafail: '⚠ QA FAIL' };
+  const shortEvt = { auto: '✨ Tự động', chat: '🏓 Giải trí 3b', highfive: '★ Đập tay QA', standup: '📋 Họp 8h', qafail: '⚠ QA FAIL' };
   const evtBtns = LIFE_EVENTS.map((ev) => h('button', {
     type: 'button',
     class: 'vp3d-evbtn',

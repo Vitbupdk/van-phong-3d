@@ -26,7 +26,7 @@ const qsView = params.get('mode') || params.get('view');
 const startView = VIEWS.includes(qsView) ? qsView : VIEWS.includes(store.get(LS.view)) ? store.get(LS.view) : '3d';
 const initTime = params.get('time') || 'auto';
 const initCam = params.get('cam') || 'wide';
-const initEvent = params.get('event') || 'chat';
+const initEvent = params.get('event') || 'auto';
 let scenario = Math.max(0, Math.min(DEMO_SCENARIO_COUNT - 1, Number(params.get('step')) || 0));
 let cycling = params.get('cycle') !== '0';
 
@@ -54,7 +54,7 @@ const view = createOfficeView({
 
 const sourceMode = () => (!forceDemo && store.get(LS.key) && store.get(LS.api) ? 'public' : 'demo');
 
-const EVT_CYCLE = ['chat', 'highfive', 'work', 'qafail'];
+const EVT_CYCLE = ['auto', 'chat', 'highfive', 'standup', 'qafail'];
 let evTick = Math.max(0, EVT_CYCLE.indexOf(initEvent));
 function advanceDemo() {
   scenario = (scenario + 1) % DEMO_SCENARIO_COUNT;

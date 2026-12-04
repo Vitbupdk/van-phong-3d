@@ -48,7 +48,7 @@ export function mount(target, options = {}) {
   const view = createOfficeView({
     root: office, view: options.view || '3d', perf: options.perf === true,
     timeMode: options.timeMode || 'auto', camPreset: options.camPreset || 'wide',
-    eventMode: options.eventMode || 'chat', onSelectAgent: (id) => select(id),
+    eventMode: options.eventMode || 'auto', onSelectAgent: (id) => select(id),
   });
 
   function render() {

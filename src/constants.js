@@ -1,4 +1,4 @@
-export const VERSION = '0.2.0-next.m0';
+export const VERSION = '0.3.0-next.m1';
 export const THREE_VERSION = '0.187.0';
 export const DEFAULT_HUB_URL = 'https://muse-teamwork-v2-hub.muse-teamwork-v2.workers.dev';
 export const DEFAULT_OFFICE_API = '/public/office';
