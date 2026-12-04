@@ -1,5 +1,5 @@
 // PWA controller — NEXT 3D Office + D1-lite (read-only) with M2 client.
-import { DEMO_ROTATE_MS,POLL_PUBLIC_MS,OFFICE_CACHE_TTL_MS,ROSTER_BY_ID } from './constants.js';
+import { DEMO_ROTATE_MS,POLL_PUBLIC_MS,OFFICE_CACHE_TTL_MS,DEFAULT_OFFICE_API,ROSTER_BY_ID } from './constants.js';
 import { createOfficeClient,createDemoOfficeSnapshot,DEMO_SCENARIO_COUNT,normalizeBoardData,createPoller } from './data-adapter.js';
 import { createOfficeView,VIEWS } from './office-view.js';
 import { renderStale,renderAndon,renderRoster,renderDrawer } from './ui-parts.js';
@@ -27,7 +27,7 @@ let cycling = p.get('cycle') !== '0';
 let raw = null,source = 'demo',data = null,selectedId = null,disconnected = false,fromCache = false,error = '';
 let manifest = { avatars: {} };
 const client = createOfficeClient({
- getConfig: () => ({ apiUrl: st.g(LS.api),viewKey: st.g(LS.key),forceDemo,authMode: st.g(LS.auth) || 'header' }),
+ getConfig: () => ({ apiUrl: st.g(LS.api) || DEFAULT_OFFICE_API,viewKey: st.g(LS.key),forceDemo,authMode: st.g(LS.auth) || 'header' }),
  storage: st.r(),cacheTtlMs: OFFICE_CACHE_TTL_MS,
 });
 const view = createOfficeView({
@@ -81,11 +81,13 @@ $('nextBtn').addEventListener('click',() => { advDemo();raw = createDemoOfficeSn
 $('refreshBtn').addEventListener('click',() => load(false,true));
 const dlg = $('authDialog');
 const resetConn = (api,key) => { forceDemo = false;st.s(LS.api,api);st.s(LS.key,key);client.clearCache();raw = null;disconnected = false;error = '';dlg.close();first = true;load(false,true);};
-$('lockBtn').addEventListener('click',() => { $('apiInput').value = st.g(LS.api);$('keyInput').value = st.g(LS.key);dlg.showModal ? dlg.showModal() : dlg.setAttribute('open','');});
+$('lockBtn').addEventListener('click',() => { $('apiInput').value = st.g(LS.api) || DEFAULT_OFFICE_API;$('keyInput').value = st.g(LS.key);dlg.showModal ? dlg.showModal() : dlg.setAttribute('open','');});
 $('authForm').addEventListener('submit',(e) => { e.preventDefault();resetConn($('apiInput').value.trim(),$('keyInput').value.trim());});
 $('authCancel').addEventListener('click',() => dlg.close());
 $('authForget').addEventListener('click',() => resetConn('',''));
 document.addEventListener('keydown',(e) => { if (e.key === 'Escape' && selectedId) select(null);});
+addEventListener('offline',() => { if (client.getMode() === 'public') { disconnected = true;error = 'Mất kết nối mạng';render();} });
+addEventListener('online',() => { if (client.getMode() === 'public') load(false,true);});
 fetch('./assets/avatars/manifest.json',{ cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { if (m?.avatars) { manifest = m;view.setManifest(m);render();} }).catch(() => {});
 window.__VP3D_APP__ = {
  getMetrics: () => view.getMetrics(),

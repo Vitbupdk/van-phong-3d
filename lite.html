@@ -29,7 +29,7 @@
     <form id="authForm" method="dialog">
       <h2>Kết nối chỉ-đọc (D1-lite)</h2>
       <label>API Endpoint (GET /public/office)
-        <input id="apiInput" type="url" placeholder="https://.../public/office" autocomplete="off" spellcheck="false" />
+        <input id="apiInput" type="url" placeholder="https://muse-next-core.musenext-spike-7k3q.workers.dev/public/office" autocomplete="off" spellcheck="false" />
       </label>
       <label>Khóa xem chỉ-đọc (OFFICE_VIEW_KEY)
         <input id="keyInput" type="password" autocomplete="off" spellcheck="false" />
@@ -44,7 +44,7 @@
   </dialog>
   <script type="module">
     // Standalone D1-lite entry for weak phones: loads zero Three.js / WebGL / GLB assets.
-    import { POLL_PUBLIC_MS, DEMO_ROTATE_MS, OFFICE_CACHE_TTL_MS, ROSTER_BY_ID } from './src/constants.js';
+    import { POLL_PUBLIC_MS, DEMO_ROTATE_MS, OFFICE_CACHE_TTL_MS, DEFAULT_OFFICE_API, ROSTER_BY_ID } from './src/constants.js';
     import { createOfficeClient, DEMO_SCENARIO_COUNT, normalizeBoardData, createPoller } from './src/data-adapter.js';
     import { renderFallbackView } from './src/fallback-view.js';
     import { renderStale, renderAndon, renderDrawer } from './src/ui-parts.js';
@@ -72,7 +72,7 @@
     let manifest = { avatars: {} };
 
     const client = createOfficeClient({
-      getConfig: () => ({ apiUrl: store.get(LS.api), viewKey: store.get(LS.key), forceDemo }),
+      getConfig: () => ({ apiUrl: store.get(LS.api) || DEFAULT_OFFICE_API, viewKey: store.get(LS.key), forceDemo }),
       storage: store.raw(), cacheTtlMs: OFFICE_CACHE_TTL_MS,
     });
     const render = () => {
@@ -105,11 +105,13 @@
     });
     $('refreshBtn').addEventListener('click', () => load(false, true));
     const dlg = $('authDialog');
-    $('lockBtn').addEventListener('click', () => { $('apiInput').value = store.get(LS.api); $('keyInput').value = store.get(LS.key); dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', ''); });
+    $('lockBtn').addEventListener('click', () => { $('apiInput').value = store.get(LS.api) || DEFAULT_OFFICE_API; $('keyInput').value = store.get(LS.key); dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', ''); });
     $('authForm').addEventListener('submit', (e) => { e.preventDefault(); forceDemo = false; store.set(LS.api, $('apiInput').value.trim()); store.set(LS.key, $('keyInput').value.trim()); client.clearCache(); raw = null; dlg.close(); first = true; load(false, true); });
     $('authCancel').addEventListener('click', () => dlg.close());
     $('authForget').addEventListener('click', () => { store.set(LS.api, ''); store.set(LS.key, ''); client.clearCache(); raw = null; disconnected = false; error = ''; dlg.close(); first = true; load(false, true); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && selectedId) select(null); });
+    addEventListener('offline', () => { if (client.getMode() === 'public') { disconnected = true; error = 'Mất kết nối mạng'; render(); } });
+    addEventListener('online', () => { if (client.getMode() === 'public') load(false, true); });
     fetch('./assets/avatars/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { if (m?.avatars) { manifest = m; render(); } }).catch(() => {});
     window.__VP3D_LITE__ = { refresh: (force = true) => load(false, force), getState: () => ({ source, disconnected, fromCache, error }) };
     poller.start();

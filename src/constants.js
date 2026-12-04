@@ -1,7 +1,7 @@
 export const VERSION = '0.4.0-next.m2';
 export const THREE_VERSION = '0.187.0';
 export const DEFAULT_HUB_URL = 'https://muse-teamwork-v2-hub.muse-teamwork-v2.workers.dev';
-export const DEFAULT_OFFICE_API = '/public/office';
+export const DEFAULT_OFFICE_API = 'https://muse-next-core.musenext-spike-7k3q.workers.dev/public/office';
 export const POLL_PUBLIC_MS = 30_000;
 export const POLL_BOSS_MS = 30_000;
 export const OFFICE_CACHE_TTL_MS = 20_000;

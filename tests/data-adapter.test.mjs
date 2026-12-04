@@ -6,7 +6,7 @@ import {
   createDemoOfficeSnapshot, DEMO_SCENARIO_COUNT, normalizeBoardData, createPoller,
 } from '../src/data-adapter.js';
 import {
-  DEFAULT_HUB_URL, NEXT_ROSTER, AGENT_STATES, ZONE_ORDER,
+  DEFAULT_HUB_URL, DEFAULT_OFFICE_API, NEXT_ROSTER, AGENT_STATES, ZONE_ORDER,
   POLL_PUBLIC_MS, OFFICE_CACHE_TTL_MS, STALE_THRESHOLD_SEC, OFFLINE_THRESHOLD_SEC,
 } from '../src/constants.js';
 
@@ -133,6 +133,8 @@ test('createPoller stops while hidden and resumes when visible', async () => {
 });
 
 test('buildOfficeUrl normalizes origin and rejects unsafe schemes', () => {
+  assert.equal(DEFAULT_OFFICE_API, 'https://muse-next-core.musenext-spike-7k3q.workers.dev/public/office');
+  assert.equal(buildOfficeUrl(''), DEFAULT_OFFICE_API);
   assert.equal(buildOfficeUrl('https://core.example/'), 'https://core.example/public/office');
   assert.equal(buildOfficeUrl('https://core.example/public/office'), 'https://core.example/public/office');
   assert.equal(buildOfficeUrl('/public/office'), '/public/office');
