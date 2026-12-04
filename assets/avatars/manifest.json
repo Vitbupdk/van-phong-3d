@@ -1,1 +1,14 @@
-{"avatars":{}}
+{
+  "avatars": {
+    "Bep": "assets/avatars/Bep.webp",
+    "U": "assets/avatars/U.webp",
+    "Vit": "assets/avatars/Vit.webp",
+    "Bup": "assets/avatars/Bup.webp",
+    "QA": "assets/avatars/QA.webp",
+    "Lumi": "assets/avatars/Lumi.webp",
+    "Aria": "assets/avatars/Aria.webp",
+    "AntiHome": "assets/avatars/AntiHome.webp",
+    "AntiWork": "assets/avatars/AntiWork.webp",
+    "Mate20X": "assets/avatars/Mate20X.webp"
+  }
+}

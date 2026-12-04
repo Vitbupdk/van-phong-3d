@@ -1,10 +1,13 @@
 // Budget + hygiene gate for van-phong-3d. Usable as CLI and as a library (tests).
 // Forbidden literals are assembled from fragments so this file never contains them verbatim.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const UI_BUDGET_BYTES = 102_400;
+// NEXT stylized-realistic 9-zone / 10-agent / 8-state UI source gates (raw <= 160 KB, gzip <= 64 KB)
+export const UI_BUDGET_BYTES = 163_840;
+export const UI_GZIP_BUDGET_BYTES = 65_536;
 export const BUNDLES = ['dist/probe-3d-s8.bundle.js', 'dist/vp3d-space.bundle.js'];
 export const LEGACY_FILES = [
   'probe-350-target.html', 'probe-350-target.js', 'probe-350-target.png',
@@ -51,13 +54,18 @@ export function verifyProject(rootDir) {
   const errors = [];
   const read = (rel) => readFileSync(join(root, rel), 'utf8');
 
-  // 1. UI source budget
+  // 1. UI source budget (raw + gzip)
   let uiBytes = 0;
+  let uiGzipBytes = 0;
   for (const rel of uiSourceFiles(root)) {
-    if (!existsSync(join(root, rel))) { errors.push(`missing UI file: ${rel}`); continue; }
-    uiBytes += statSync(join(root, rel)).size;
+    const abs = join(root, rel);
+    if (!existsSync(abs)) { errors.push(`missing UI file: ${rel}`); continue; }
+    const buf = readFileSync(abs);
+    uiBytes += buf.length;
+    uiGzipBytes += gzipSync(buf).length;
   }
   if (uiBytes >= UI_BUDGET_BYTES) errors.push(`UI source ${uiBytes} B >= budget ${UI_BUDGET_BYTES} B`);
+  if (uiGzipBytes >= UI_GZIP_BUDGET_BYTES) errors.push(`UI gzip ${uiGzipBytes} B >= budget ${UI_GZIP_BUDGET_BYTES} B`);
 
   // 2. Classic bundles
   const bundleSizes = {};
@@ -101,14 +109,14 @@ export function verifyProject(rootDir) {
   // 5. Legacy files intact
   for (const rel of LEGACY_FILES) if (!existsSync(join(root, rel))) errors.push(`legacy file missing: ${rel}`);
 
-  return { ok: errors.length === 0, errors, uiBytes, budgetBytes: UI_BUDGET_BYTES, bundleSizes, scannedFiles: scanned.length };
+  return { ok: errors.length === 0, errors, uiBytes, uiGzipBytes, budgetBytes: UI_BUDGET_BYTES, gzipBudgetBytes: UI_GZIP_BUDGET_BYTES, bundleSizes, scannedFiles: scanned.length };
 }
 
 const isCli = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 if (isCli) {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const r = verifyProject(root);
-  console.log(`UI source: ${r.uiBytes} / ${r.budgetBytes} bytes (${((r.uiBytes / r.budgetBytes) * 100).toFixed(1)}%)`);
+  console.log(`UI source: ${r.uiBytes} / ${r.budgetBytes} bytes (${((r.uiBytes / r.budgetBytes) * 100).toFixed(1)}%) | gzip: ${r.uiGzipBytes} / ${r.gzipBudgetBytes} bytes`);
   for (const [k, v] of Object.entries(r.bundleSizes)) console.log(`bundle ${k}: ${(v / 1024).toFixed(1)} KB`);
   console.log(`scanned ${r.scannedFiles} files for secrets/local paths`);
   if (!r.ok) {

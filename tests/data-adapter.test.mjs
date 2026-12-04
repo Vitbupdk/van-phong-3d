@@ -1,36 +1,46 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  isBoardStale, buildBoardScriptUrl, createDemoBoardSnapshot, normalizeBoardData, createPoller,
+  isBoardStale, buildBoardScriptUrl, createDemoOfficeSnapshot, DEMO_SCENARIO_COUNT,
+  normalizeBoardData, createPoller,
 } from '../src/data-adapter.js';
-import { DEFAULT_HUB_URL, MUSE_ROSTER, POLL_PUBLIC_MS, POLL_BOSS_MS, STALE_THRESHOLD_SEC } from '../src/constants.js';
+import {
+  DEFAULT_HUB_URL, NEXT_ROSTER, AGENT_STATES, ZONE_ORDER,
+  POLL_PUBLIC_MS, STALE_THRESHOLD_SEC, OFFLINE_THRESHOLD_SEC,
+} from '../src/constants.js';
 
 const NOW = 1_800_000_000;
 
-test('constants match the board contract', () => {
-  assert.equal(DEFAULT_HUB_URL, 'https://muse-teamwork-v2-hub.muse-teamwork-v2.workers.dev');
-  assert.equal(POLL_PUBLIC_MS, 300_000);
-  assert.equal(POLL_BOSS_MS, 60_000);
-  assert.equal(STALE_THRESHOLD_SEC, 1800);
-  assert.equal(MUSE_ROSTER.length, 7);
-  assert.equal(new Set(MUSE_ROSTER.map((a) => a.color)).size, 7, 'distinct colors');
-  for (const a of MUSE_ROSTER) {
-    for (const k of ['hairStyle', 'outfit', 'hair', 'skin', 'shirt', 'pants', 'initial']) assert.ok(a[k], `${a.agent_id}.${k}`);
+test('constants match the 10-agent NEXT / 8-state / 9-zone contract', () => {
+  assert.equal(POLL_PUBLIC_MS, 30_000);
+  assert.equal(STALE_THRESHOLD_SEC, 180);
+  assert.equal(OFFLINE_THRESHOLD_SEC, 300);
+  assert.equal(NEXT_ROSTER.length, 10);
+  assert.deepEqual(
+    NEXT_ROSTER.map((a) => a.agent_id),
+    ['Bep', 'U', 'Vit', 'Bup', 'Lumi', 'Aria', 'QA', 'AntiHome', 'AntiWork', 'Mate20X'],
+  );
+  assert.equal(new Set(NEXT_ROSTER.map((a) => a.color)).size, 10, 'distinct colors');
+  assert.equal(AGENT_STATES.length, 8);
+  assert.equal(ZONE_ORDER.length, 9);
+  for (const a of NEXT_ROSTER) {
+    assert.ok(a.name && a.role && a.slug && a.modelPath.endsWith('.glb'), a.agent_id);
     assert.equal(a.avatarPath, `assets/avatars/${a.agent_id}.webp`);
   }
-  assert.equal(MUSE_ROSTER.find((a) => a.agent_id === 'muse-4').zone, 'qa');
-  assert.equal(MUSE_ROSTER.find((a) => a.agent_id === 'muse-main').zone, 'lobby');
+  assert.equal(NEXT_ROSTER.find((a) => a.agent_id === 'QA').zone, 'qa');
+  assert.equal(NEXT_ROSTER.find((a) => a.agent_id === 'Bep').zone, 'coord');
+  assert.equal(NEXT_ROSTER.find((a) => a.agent_id === 'Mate20X').zone, 'server');
 });
 
-test('isBoardStale', () => {
+test('isBoardStale handles NEXT at (ms) and legacy generated_at (s)', () => {
   assert.equal(isBoardStale(null, NOW), false);
-  assert.equal(isBoardStale({ stale: true, generated_at: NOW }, NOW), true);
-  assert.equal(isBoardStale({ generated_at: NOW - 1800 }, NOW), false);
-  assert.equal(isBoardStale({ generated_at: NOW - 1801 }, NOW), true);
+  assert.equal(isBoardStale({ stale: true, at: NOW * 1000 }, NOW), true);
+  assert.equal(isBoardStale({ at: (NOW - 180) * 1000 }, NOW), false);
+  assert.equal(isBoardStale({ at: (NOW - 181) * 1000 }, NOW), true);
   assert.equal(isBoardStale({ generated_at: NOW - 60 }, NOW), false);
 });
 
-test('buildBoardScriptUrl', () => {
+test('buildBoardScriptUrl encodes parameters safely', () => {
   assert.equal(
     buildBoardScriptUrl(undefined, 'a b&c', 42),
     `${DEFAULT_HUB_URL}/api/v2/board-public.js?k=a%20b%26c&b=42`,
@@ -38,75 +48,64 @@ test('buildBoardScriptUrl', () => {
   assert.equal(buildBoardScriptUrl('https://hub.example/', 'k1', 7), 'https://hub.example/api/v2/board-public.js?k=k1&b=7');
 });
 
-test('createDemoBoardSnapshot is realistic and secret-free', () => {
-  const d = createDemoBoardSnapshot(NOW);
-  assert.equal(d.generated_at, NOW - 42);
-  assert.equal(d.agents.length, 7);
-  assert.ok(d.columns.open.length && d.columns.doing.length && d.columns.review_blocked.length && d.columns.done.length);
-  assert.ok(d.andon.length >= 1);
-  assert.ok(d.agents.some((a) => a.vm_state === 'parked'));
-  const all = Object.values(d.columns).flat();
-  assert.ok(all.some((t) => t.verified_state === 'verified'));
-  assert.ok(all.some((t) => t.verified_state === 'claimed'));
-  assert.equal(d.tg_group_c_id, undefined);
-  assert.doesNotMatch(JSON.stringify(d), /pin|secret|token|password/i);
-});
-
-test('normalizeBoardData (public) maps all 7 Muse, buckets, Claim vs Verified, and NO tgUrl', () => {
-  const raw = { ...createDemoBoardSnapshot(NOW), tg_group_c_id: '1234567890' };
-  const n = normalizeBoardData(raw, { mode: 'public', nowSec: NOW });
-  assert.equal(n.agents.length, 7);
-  assert.deepEqual(n.agents.map((a) => a.agent_id), MUSE_ROSTER.map((a) => a.agent_id));
-  for (const a of n.agents) {
-    for (const k of ['agent_id', 'name', 'role', 'zone', 'vm_state', 'active_task_id', 'active_task_title', 'verified_state', 'statusBucket']) assert.ok(k in a, k);
-    assert.ok(['working', 'waiting', 'error', 'lounge'].includes(a.statusBucket));
+test('createDemoOfficeSnapshot covers all 8 canonical states across scenarios & leaks no secrets', () => {
+  assert.equal(DEMO_SCENARIO_COUNT, 8);
+  const d0 = createDemoOfficeSnapshot(0, NOW);
+  assert.equal(d0.agents.length, 10);
+  assert.equal(d0.nodes.length, 2);
+  const s0 = new Set(d0.agents.map((a) => a.state));
+  for (const st of AGENT_STATES) assert.ok(s0.has(st), `scenario 0 includes state ${st}`);
+  assert.doesNotMatch(JSON.stringify(d0), /pin|secret|token|password/i);
+  for (let i = 0; i < DEMO_SCENARIO_COUNT; i++) {
+    const di = createDemoOfficeSnapshot(i, NOW);
+    assert.equal(di.agents.length, 10);
+    assert.ok(di.scenarioLabel);
   }
-  const by = Object.fromEntries(n.agents.map((a) => [a.agent_id, a]));
-  assert.equal(by['muse-main'].statusBucket, 'working');
-  assert.equal(by['muse-main'].verified_state, 'claimed');
-  assert.equal(by['muse-3'].statusBucket, 'waiting');
-  assert.equal(by['muse-6'].statusBucket, 'error');
-  assert.equal(by['muse-5'].statusBucket, 'lounge');
-  assert.equal(by['muse-5'].displayZone, 'lounge');
-  assert.equal(by['muse-2'].statusBucket, 'lounge');
-  const done = n.tasksByColumn.done[0];
-  assert.equal(done.verified_state, 'verified');
-  assert.equal(n.tasksByColumn.doing[0].verified_state, 'claimed');
-  assert.equal(n.andon.length, 1);
-  assert.equal(n.waitingApproval.length, 1);
-  assert.equal(n.stale, false);
-  assert.equal(n.dataAgeSec, 42);
-  const json = JSON.stringify(n);
-  assert.doesNotMatch(json, /t\.me/);
-  assert.doesNotMatch(json, /tgUrl|tg_msg_id/);
 });
 
-test('normalizeBoardData (boss) builds t.me/c deep-links only when group + msg ids exist', () => {
-  const raw = { ...createDemoBoardSnapshot(NOW), tg_group_c_id: '1234567890' };
-  const n = normalizeBoardData(raw, { mode: 'boss', nowSec: NOW });
-  assert.equal(n.andon[0].tgUrl, 'https://t.me/c/1234567890/906');
-  assert.equal(n.waitingApproval[0].tgUrl, 'https://t.me/c/1234567890/907');
-  assert.equal(n.agents.find((a) => a.agent_id === 'muse-6').tgUrl, 'https://t.me/c/1234567890/906');
+test('normalizeBoardData maps NEXT /public/office payload accurately with NO Telegram URLs in public mode', () => {
+  const raw = createDemoOfficeSnapshot(0, NOW);
+  const n = normalizeBoardData(raw, { mode: 'public', nowSec: NOW });
+  assert.equal(n.agents.length, 10);
+  const by = Object.fromEntries(n.agents.map((a) => [a.agent_id, a]));
+  assert.equal(by.Bep.state, 'working');
+  assert.equal(by.QA.state, 'reviewing');
+  assert.equal(by.Vit.state, 'queued');
+  assert.equal(by.Lumi.state, 'idle');
+  assert.ok(by.Lumi.displayZone === 'sofa' || by.Lumi.displayZone === 'coffee');
+  assert.equal(by.Bup.state, 'waiting_operator');
+  assert.equal(by.Aria.state, 'blocked');
+  assert.equal(by.Mate20X.state, 'quota_locked');
+  assert.equal(by.Mate20X.quotaReset, '01:30 VN');
+  assert.equal(by.AntiWork.state, 'offline');
+  assert.equal(n.waitingApproval.length, 1);
+  assert.equal(n.alerts.length, 1);
+  assert.doesNotMatch(JSON.stringify(n), /t\.me/);
+});
 
-  const noGroup = normalizeBoardData(createDemoBoardSnapshot(NOW), { mode: 'boss', nowSec: NOW });
-  assert.doesNotMatch(JSON.stringify(noGroup), /t\.me/);
-
-  const noMsg = structuredClone(raw);
-  delete noMsg.andon[0].tg_msg_id;
-  noMsg.columns.doing.forEach((t) => delete t.tg_msg_id);
-  assert.equal(normalizeBoardData(noMsg, { mode: 'boss', nowSec: NOW }).andon[0].tgUrl, undefined);
-
-  const prefixed = normalizeBoardData({ ...raw, tg_group_c_id: '-1001234567890' }, { mode: 'boss', nowSec: NOW });
-  assert.equal(prefixed.andon[0].tgUrl, 'https://t.me/c/1234567890/906');
+test('normalizeBoardData forces offline when lastSeen exceeds 5 minutes (except quota_locked)', () => {
+  const raw = {
+    at: NOW * 1000,
+    agents: [
+      { id: 'U', state: 'working', lastSeen: (NOW - 350) * 1000 },
+      { id: 'Mate20X', state: 'quota_locked', quotaReset: '02:00 VN', lastSeen: (NOW - 500) * 1000 },
+    ],
+    nodes: [{ id: 'pc', state: 'down', lastSeen: (NOW - 700) * 1000 }],
+    alerts: [{ kind: 'node_down', target: 'pc', since: (NOW - 700) * 1000 }],
+  };
+  const n = normalizeBoardData(raw, { mode: 'public', nowSec: NOW });
+  assert.equal(n.agents.find((a) => a.agent_id === 'U').state, 'offline');
+  assert.equal(n.agents.find((a) => a.agent_id === 'Mate20X').state, 'quota_locked');
+  assert.equal(n.nodes[0].state, 'down');
 });
 
 test('normalizeBoardData tolerates empty / stale payloads', () => {
   const n = normalizeBoardData(null, { nowSec: NOW });
-  assert.equal(n.agents.length, 7);
-  assert.ok(n.agents.every((a) => a.statusBucket === 'lounge'));
-  const s = normalizeBoardData({ generated_at: NOW - 4000, agents: [], columns: {} }, { nowSec: NOW });
+  assert.equal(n.agents.length, 10);
+  assert.ok(n.agents.every((a) => a.state === 'offline'));
+  const s = normalizeBoardData({ at: (NOW - 400) * 1000, agents: [] }, { nowSec: NOW });
   assert.equal(s.stale, true);
-  assert.equal(s.dataAgeSec, 4000);
+  assert.equal(s.dataAgeSec, 400);
 });
 
 test('createPoller stops while hidden and resumes when visible', async () => {

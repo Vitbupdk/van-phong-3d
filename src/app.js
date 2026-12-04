@@ -1,27 +1,33 @@
-// PWA controller for index.html (ES modules + importmap → ./vendor/three/three.module.js).
-import { DEFAULT_HUB_URL, POLL_PUBLIC_MS, POLL_BOSS_MS, ROSTER_BY_ID } from './constants.js';
-import { fetchBoardPublic, fetchBoardLite, createDemoBoardSnapshot, normalizeBoardData, createPoller } from './data-adapter.js';
+// PWA controller for index.html — NEXT 10-agent 3D Office (read-only) + rotating 8-state demo.
+import { DEMO_ROTATE_MS, POLL_PUBLIC_MS, ROSTER_BY_ID } from './constants.js';
+import {
+  fetchOfficePublic, createDemoOfficeSnapshot, DEMO_SCENARIO_COUNT,
+  normalizeBoardData, createPoller,
+} from './data-adapter.js';
 import { createOfficeView, VIEWS } from './office-view.js';
 import { renderStale, renderAndon, renderRoster, renderDrawer } from './ui-parts.js';
 import { formatAge } from './perf-hud.js';
 
-const LS = { key: 'vp3d.publicKey', pin: 'vp3d.bossPin', view: 'vp3d.view' };
+const LS = { key: 'vp3d.officeKey', api: 'vp3d.officeApi', view: 'vp3d.view' };
 const store = {
   get(k) { try { return localStorage.getItem(k) || ''; } catch { return ''; } },
   set(k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* private mode */ } },
 };
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const demo = params.get('demo') === '1';
+const forceDemo = params.get('demo') === '1';
 if (params.has('k')) {
   store.set(LS.key, (params.get('k') || '').trim());
-  params.delete('k'); // keep the View Key out of the address bar / screenshots
+  params.delete('k'); // strip read-only key from address bar & screenshots
   const qs = params.toString();
   history.replaceState(null, '', `${location.pathname}${qs ? `?${qs}` : ''}${location.hash}`);
 }
-const hubUrl = DEFAULT_HUB_URL;
-const qsView = params.get('mode');
+const qsView = params.get('mode') || params.get('view');
 const startView = VIEWS.includes(qsView) ? qsView : VIEWS.includes(store.get(LS.view)) ? store.get(LS.view) : '3d';
+const initTime = params.get('time') || 'auto';
+const initCam = params.get('cam') || 'wide';
+let scenario = Math.max(0, Math.min(DEMO_SCENARIO_COUNT - 1, Number(params.get('step')) || 0));
+let cycling = params.get('cycle') !== '0';
 
 let raw = null;
 let source = 'demo';
@@ -34,6 +40,8 @@ const view = createOfficeView({
   root: $('office'),
   view: startView,
   perf: params.get('perf') === '1',
+  timeMode: initTime,
+  camPreset: initCam,
   manifest,
   onSelectAgent: (id) => select(id),
   onViewChange: (v, reason) => {
@@ -42,44 +50,47 @@ const view = createOfficeView({
   },
 });
 
-function sourceMode() {
-  if (demo) return 'demo';
-  if (store.get(LS.pin)) return 'boss';
-  return store.get(LS.key) ? 'public' : 'demo';
-}
+const sourceMode = () => (!forceDemo && store.get(LS.key) && store.get(LS.api) ? 'public' : 'demo');
 
-async function load() {
+async function load(advance = false) {
   const want = sourceMode();
   try {
-    if (want === 'boss') raw = await fetchBoardLite(hubUrl, store.get(LS.pin));
-    else if (want === 'public') raw = await fetchBoardPublic(hubUrl, store.get(LS.key));
-    else raw = createDemoBoardSnapshot();
+    if (want === 'public') {
+      raw = await fetchOfficePublic(store.get(LS.api), store.get(LS.key));
+    } else {
+      if (advance && cycling) scenario = (scenario + 1) % DEMO_SCENARIO_COUNT;
+      raw = createDemoOfficeSnapshot(scenario);
+    }
     source = want;
     error = '';
   } catch (e) {
-    if (want === 'boss' && (e.status === 401 || e.status === 403)) {
-      store.set(LS.pin, '');
-      error = 'Boss PIN không hợp lệ — đã xoá PIN đã lưu.';
-      return load();
-    }
-    error = `Lỗi tải board: ${e.message || e}`;
+    error = `Lỗi tải dữ liệu: ${e.message || e}`;
+    if (!raw) raw = createDemoOfficeSnapshot(scenario);
   }
   render();
 }
 
 function render() {
-  if (raw) data = normalizeBoardData(raw, { mode: source === 'boss' ? 'boss' : 'public' });
-  const label = { demo: 'DEMO', public: 'Public', boss: 'Boss' }[source];
-  $('modeBadge').textContent = label;
+  if (raw) data = normalizeBoardData(raw, { mode: 'public' });
+  const isDemo = source === 'demo';
+  $('modeBadge').textContent = isDemo ? 'DEMO 8 TT' : 'TRỰC TIẾP';
   $('modeBadge').className = `vp3d-pill is-${source}`;
-  $('lockBtn').textContent = source === 'boss' ? '🔓 Boss' : '🔒 Mở khoá';
-  $('status').textContent = error || (data ? `Cập nhật ${formatAge(data.dataAgeSec)} trước · ${data.version}` : 'Đang tải…');
+  $('cycleBtn').hidden = !isDemo;
+  $('nextBtn').hidden = !isDemo;
+  $('cycleBtn').textContent = cycling ? '⏸' : '▶';
+  $('cycleBtn').title = cycling ? 'Tạm dừng xoay 8 trạng thái' : 'Tiếp tục xoay 8 trạng thái';
+  $('status').textContent = error || (data
+    ? (isDemo ? `${data.scenarioLabel} · Chỉ đọc` : `Cập nhật ${formatAge(data.dataAgeSec)} trước · Chỉ đọc`)
+    : 'Đang tải…');
   renderStale($('stale'), data);
   renderAndon($('andon'), data);
-  view.setData(data, data?.mode);
+  view.setData(data, 'public');
   renderRoster($('roster'), data, { manifest, selectedId, onSelect: select });
   renderDrawer($('drawer'), selectedId && data?.agents.find((a) => a.agent_id === selectedId), {
-    manifest, mode: data?.mode, onClose: () => select(null),
+    manifest,
+    mode: 'public',
+    onClose: () => select(null),
+    onFocus: (id) => view.focusAgent(id),
   });
 }
 
@@ -89,36 +100,59 @@ function select(id) {
   render();
 }
 
-const poller = createPoller({ getIntervalMs: () => (source === 'boss' ? POLL_BOSS_MS : POLL_PUBLIC_MS), onTick: load });
+let firstTick = true;
+const poller = createPoller({
+  getIntervalMs: () => (sourceMode() === 'demo' ? DEMO_ROTATE_MS : POLL_PUBLIC_MS),
+  onTick: () => { const adv = !firstTick; firstTick = false; return load(adv); },
+});
 
-// UI wiring
 for (const b of document.querySelectorAll('[data-view]')) {
   b.setAttribute('aria-pressed', String(b.dataset.view === view.getView()));
   b.addEventListener('click', () => { store.set(LS.view, b.dataset.view); view.setView(b.dataset.view); });
 }
-$('refreshBtn').addEventListener('click', () => poller.refresh());
+$('cycleBtn').addEventListener('click', () => { cycling = !cycling; render(); });
+$('nextBtn').addEventListener('click', () => { scenario = (scenario + 1) % DEMO_SCENARIO_COUNT; raw = createDemoOfficeSnapshot(scenario); render(); });
+$('refreshBtn').addEventListener('click', () => load(false));
+
 const dlg = $('authDialog');
 $('lockBtn').addEventListener('click', () => {
+  $('apiInput').value = store.get(LS.api);
   $('keyInput').value = store.get(LS.key);
-  $('pinInput').value = '';
   dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', '');
 });
 $('authForm').addEventListener('submit', (e) => {
   e.preventDefault();
+  store.set(LS.api, $('apiInput').value.trim());
   store.set(LS.key, $('keyInput').value.trim());
-  const pin = $('pinInput').value.trim();
-  if (pin) store.set(LS.pin, pin);
   dlg.close();
+  firstTick = true;
   poller.refresh();
 });
 $('authCancel').addEventListener('click', () => dlg.close());
-$('authForget').addEventListener('click', () => { store.set(LS.pin, ''); store.set(LS.key, ''); dlg.close(); poller.refresh(); });
+$('authForget').addEventListener('click', () => {
+  store.set(LS.api, '');
+  store.set(LS.key, '');
+  dlg.close();
+  firstTick = true;
+  poller.refresh();
+});
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && selectedId) select(null); });
-setInterval(() => { if (!document.hidden && raw) render(); }, 60_000); // refresh age / stale banner
 
 fetch('./assets/avatars/manifest.json', { cache: 'no-cache' })
   .then((r) => (r.ok ? r.json() : null))
   .then((m) => { if (m && typeof m.avatars === 'object') { manifest = m; view.setManifest(m); render(); } })
   .catch(() => {});
+
+window.__VP3D_APP__ = {
+  getMetrics: () => view.getMetrics(),
+  setTimeMode: (m) => view.setTimeMode(m),
+  setCameraPreset: (p, instant = true) => view.setCameraPreset(p, instant),
+  focusAgent: (id, instant = true) => view.focusAgent(id, instant),
+  setScenario: (i) => { scenario = ((Number(i) || 0) % DEMO_SCENARIO_COUNT + DEMO_SCENARIO_COUNT) % DEMO_SCENARIO_COUNT; raw = createDemoOfficeSnapshot(scenario); render(); },
+  setCycling: (on) => { cycling = Boolean(on); render(); },
+  setView: (v) => view.setView(v),
+  togglePerf: (v) => view.togglePerf(v),
+  select,
+};
 
 poller.start();

@@ -1,23 +1,42 @@
-// Viewport controller shared by the PWA (app.js) and the Space S8 embed (space-entry.js):
-// 3D office ⇄ 2D board ⇄ text board, Perf HUD, zoom/reset controls.
+// Viewport controller shared by PWA (app.js) and Space S8 embed (space-entry.js):
+// 3D office <-> 2D zone board <-> compact list (D1-lite), Perf HUD, camera & day/night controls.
 import { h } from './dom.js';
 import { createOfficeScene } from './scene3d.js';
 import { createPerfHud } from './perf-hud.js';
 import { renderFallbackView } from './fallback-view.js';
 
 export const VIEWS = ['3d', '2d', 'text'];
+const CAM_CYCLE = ['wide', 'close', 'close2', 'qa', 'lounge', 'server'];
 
-export function createOfficeView({ root, view = '3d', perf = false, manifest, onSelectAgent, onViewChange } = {}) {
+export function createOfficeView({
+  root, view = '3d', perf = false, timeMode = 'auto', camPreset = 'wide',
+  manifest, onSelectAgent, onViewChange,
+} = {}) {
   const stage = h('div', { class: 'vp3d-stage' });
   const btn = (label, title, fn) => h('button', { type: 'button', class: 'vp3d-ctl', title, 'aria-label': title, onclick: fn }, label);
+  let camIdx = Math.max(0, CAM_CYCLE.indexOf(camPreset));
+  let curTime = timeMode;
+
+  const timeBtn = btn('☼', 'Đổi sáng / tối (theo giờ VN)', () => {
+    const info = scene?.getTimeMode?.();
+    curTime = info?.night ? 'day' : 'night';
+    scene?.setTimeMode(curTime);
+  });
+  const camBtn = btn('⊞', 'Chuyển góc nhìn (Toàn cảnh / Cận / QA / Sofa)', () => {
+    camIdx = (camIdx + 1) % CAM_CYCLE.length;
+    scene?.setCameraPreset(CAM_CYCLE[camIdx]);
+  });
   const zoomCtl = h('div', { class: 'vp3d-ctl-group' },
-    btn('+', 'Phóng to', () => scene?.zoomBy(1.25)),
-    btn('−', 'Thu nhỏ', () => scene?.zoomBy(0.8)),
-    btn('⟲', 'Đặt lại camera', () => scene?.resetCamera()));
+    timeBtn,
+    camBtn,
+    btn('+', 'Phóng to', () => scene?.zoomBy(1.28)),
+    btn('−', 'Thu nhỏ', () => scene?.zoomBy(0.78)),
+    btn('↺', 'Đặt lại góc toàn cảnh', () => { camIdx = 0; scene?.resetCamera(); }));
   const perfBtn = btn('FPS', 'Bật/tắt Perf HUD', () => togglePerf());
   const viewport = h('div', { class: 'vp3d-viewport' }, stage, h('div', { class: 'vp3d-controls' }, zoomCtl, perfBtn));
   root.append(viewport);
   const hud = createPerfHud(viewport, { initiallyVisible: perf });
+  if (perf) perfBtn.setAttribute('aria-pressed', 'true');
 
   let scene = null;
   let current = VIEWS.includes(view) ? view : '3d';
@@ -36,7 +55,13 @@ export function createOfficeView({ root, view = '3d', perf = false, manifest, on
         scene = createOfficeScene({
           container: stage,
           perfHud: hud,
+          timeMode: curTime,
+          camPreset: CAM_CYCLE[camIdx],
           onSelectAgent: select,
+          onTimeChange: (_m, night) => {
+            timeBtn.textContent = night ? '☾' : '☼';
+            viewport.dataset.theme = night ? 'night' : 'day';
+          },
           onFallback: (r) => { reason = r; scene = null; setView('2d'); },
         });
         if (!scene) return;
@@ -76,6 +101,9 @@ export function createOfficeView({ root, view = '3d', perf = false, manifest, on
     getFallbackReason: () => reason,
     setManifest(m) { manifest = m; if (!scene) render(); },
     select(id) { selectedId = id; scene ? scene.selectAgent(id) : render(); },
+    focusAgent(id, instant) { scene?.focusAgent(id, instant); },
+    setCameraPreset(name, instant) { scene?.setCameraPreset(name, instant); },
+    setTimeMode(m) { curTime = m; scene?.setTimeMode(m); },
     togglePerf,
     getMetrics: () => scene?.getMetrics() || null,
     destroy() { scene?.destroy(); hud.destroy(); viewport.remove(); },

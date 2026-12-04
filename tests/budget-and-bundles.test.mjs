@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
-import { verifyProject, UI_BUDGET_BYTES } from '../scripts/check-budget.mjs';
+import { verifyProject, UI_BUDGET_BYTES, UI_GZIP_BUDGET_BYTES } from '../scripts/check-budget.mjs';
 import { mergeBoxGeometries } from '../src/geometry-batch.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -15,9 +15,11 @@ test('verifier passes overall', () => {
   assert.equal(r.ok, true);
 });
 
-test('UI source stays under 100 KB', () => {
-  assert.equal(UI_BUDGET_BYTES, 102_400);
+test('UI source stays under NEXT budget (160 KB raw / 64 KB gzip)', () => {
+  assert.equal(UI_BUDGET_BYTES, 163_840);
+  assert.equal(UI_GZIP_BUDGET_BYTES, 65_536);
   assert.ok(r.uiBytes > 0 && r.uiBytes < UI_BUDGET_BYTES, `${r.uiBytes} B`);
+  assert.ok(r.uiGzipBytes > 0 && r.uiGzipBytes < UI_GZIP_BUDGET_BYTES, `${r.uiGzipBytes} B gzip`);
 });
 
 test('classic bundles exist, are IIFE, non-empty', () => {

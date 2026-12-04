@@ -1,12 +1,12 @@
 {
-  "name": "Văn phòng 3D · 7 Muse",
+  "name": "Văn phòng 3D · Đội NEXT",
   "short_name": "VP3D",
-  "description": "Văn phòng 3D theo dõi đội 7 Muse (board-public / board-lite).",
+  "description": "Văn phòng 3D chỉ-đọc theo dõi 10 Agent đội NEXT (Three.js 0.187.0).",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f1f5f9",
+  "background_color": "#e8f1fb",
   "theme_color": "#0f172a",
   "lang": "vi",
   "icons": [{ "src": "./assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]

@@ -19,6 +19,7 @@ for (const [entry, outfile] of targets) {
     format: 'iife',
     minify: true,
     target: ['es2020'],
+    define: { 'import.meta.url': 'location.href' },
     legalComments: 'none',
     loader: { '.css': 'text' },
     logLevel: 'warning',

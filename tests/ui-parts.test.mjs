@@ -32,15 +32,18 @@ function withFakeDom(fn) {
 }
 
 const sampleAgent = {
-  agent_id: 'muse-main',
+  agent_id: 'Bep',
   name: 'Chị Bẹp',
   role: 'Điều phối',
+  state: 'working',
   statusBucket: 'working',
-  vm_state: 'online',
-  displayZone: 'lobby',
-  active_task_id: 'VP3D-001',
-  active_task_title: 'Nhúng S8',
-  active_task_status: 'doing',
+  vm_state: 'working',
+  displayZone: 'coord',
+  active_task_id: 'T-12',
+  step: 'plan',
+  quota: 'ok',
+  quotaReset: null,
+  lastSeenAgeSec: 12,
   verified_state: 'claimed',
 };
 
@@ -74,6 +77,15 @@ test('renderDrawer includes Telegram link in boss mode when tgUrl is valid', () 
     const link = el.children[3];
     assert.equal(link.tagName, 'a');
     assert.equal(link.attrs.href, 'https://t.me/c/5785760813/345');
+  });
+});
+
+test('renderDrawer adds focus button when onFocus callback is supplied', () => {
+  withFakeDom((makeEl) => {
+    const el = makeEl();
+    renderDrawer(el, sampleAgent, { mode: 'public', onFocus: () => {} });
+    assert.equal(el.children.length, 4);
+    assert.equal(el.children[3].tagName, 'button');
   });
 });
 

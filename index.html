@@ -5,47 +5,49 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="referrer" content="no-referrer" />
-  <title>Văn phòng 3D · 7 Muse</title>
+  <title>Văn phòng 3D · Đội NEXT</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="./styles.css" />
-  <style>html,body{margin:0;min-height:100%;overflow-x:hidden;background:#f1f5f9}</style>
+  <style>html,body{margin:0;min-height:100%;overflow-x:hidden;background:#e8f1fb}</style>
   <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
 </head>
 <body class="vp3d vp3d-app">
   <header class="vp3d-topbar">
-    <strong class="vp3d-brand">Văn phòng 3D</strong>
+    <strong class="vp3d-brand">✦ Văn phòng 3D · NEXT</strong>
     <span id="modeBadge" class="vp3d-pill">…</span>
     <span id="status" class="vp3d-muted vp3d-status" aria-live="polite">Đang tải…</span>
     <span class="vp3d-actions">
+      <button type="button" id="cycleBtn" class="vp3d-btn" aria-label="Tạm dừng xoay trạng thái">⏸</button>
+      <button type="button" id="nextBtn" class="vp3d-btn" title="Chuyển trạng thái giả tiếp theo" aria-label="Kịch bản tiếp">⏭</button>
       <span class="vp3d-seg" role="group" aria-label="Chế độ xem">
         <button type="button" class="vp3d-btn" data-view="3d">3D</button>
-        <button type="button" class="vp3d-btn" data-view="2d">2D</button>
-        <button type="button" class="vp3d-btn" data-view="text">Text</button>
+        <button type="button" class="vp3d-btn" data-view="2d">Khu vực</button>
+        <button type="button" class="vp3d-btn" data-view="text">Danh sách</button>
       </span>
       <button type="button" id="refreshBtn" class="vp3d-btn" aria-label="Làm mới">↻</button>
-      <button type="button" id="lockBtn" class="vp3d-btn">🔒 Mở khoá</button>
+      <button type="button" id="lockBtn" class="vp3d-btn">🔑 Kết nối</button>
     </span>
   </header>
   <div id="stale" class="vp3d-stale" role="alert" hidden></div>
   <div id="andon" class="vp3d-andon" hidden></div>
   <main class="vp3d-main">
     <div id="office" class="vp3d-office"></div>
-    <nav id="roster" class="vp3d-roster" aria-label="Đội 7 Muse"></nav>
+    <nav id="roster" class="vp3d-roster" aria-label="Đội 10 Agent NEXT"></nav>
   </main>
   <aside id="drawer" class="vp3d-drawer" hidden></aside>
   <dialog id="authDialog" class="vp3d-dialog">
     <form id="authForm" method="dialog">
-      <h2>Mở khoá</h2>
-      <label>View Key (board-public)
+      <h2>Kết nối chỉ-đọc (M2)</h2>
+      <label>API Endpoint (GET /public/office)
+        <input id="apiInput" type="url" placeholder="https://.../public/office" autocomplete="off" spellcheck="false" />
+      </label>
+      <label>Khóa xem chỉ-đọc (OFFICE_VIEW_KEY)
         <input id="keyInput" type="password" autocomplete="off" spellcheck="false" />
       </label>
-      <label>Boss PIN (board-lite)
-        <input id="pinInput" type="password" inputmode="numeric" autocomplete="off" />
-      </label>
-      <p class="vp3d-muted">Chỉ lưu trong localStorage của máy này sau khi Anh nhập.</p>
+      <p class="vp3d-muted">Chỉ lưu trong localStorage máy này. Bỏ trống để chạy dữ liệu giả xoay 8 trạng thái.</p>
       <div class="vp3d-actions">
-        <button type="button" id="authForget" class="vp3d-btn">Quên khoá</button>
+        <button type="button" id="authForget" class="vp3d-btn">Dùng DEMO</button>
         <button type="button" id="authCancel" class="vp3d-btn">Huỷ</button>
         <button type="submit" class="vp3d-btn is-primary">Lưu</button>
       </div>
