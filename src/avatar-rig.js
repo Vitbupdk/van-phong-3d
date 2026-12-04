@@ -8,7 +8,9 @@ const _q = new THREE.Quaternion();
 const _q1 = new THREE.Quaternion();
 const _v = new THREE.Vector3();
 const _box = new THREE.Box3();
+const { sin, cos, max, min, abs, pow } = Math;
 const H_MAP = { Bep: 1.65, U: 1.61, Vit: 1.59, Bup: 1.65, Lumi: 1.63, Aria: 1.62, QA: 1.64, AntiHome: 1.72, AntiWork: 1.74, Mate20X: 1.60 };
+const [H,S,C,N,HD,LA,LF,LH,RA,RF,RH,LL,LK,LFT,RL,RK,RFT] = ['hips','spine','chest','neck','head','leftUpperArm','leftLowerArm','leftHand','rightUpperArm','rightLowerArm','rightHand','leftUpperLeg','leftLowerLeg','leftFoot','rightUpperLeg','rightLowerLeg','rightFoot'];
 
 /** Crisp bold HiDPI name pill — hidden in wide shot, smoothly fades in when close / hovered / selected! */
 function createLabelSprite() {
@@ -48,20 +50,19 @@ function createLabelSprite() {
 
 function createStateProps(accent) {
   const g = new THREE.Group();
-  // Magnifying glass (reviewing QA)
   const mag = new THREE.Group();
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.10, 0.016, 8, 18), new THREE.MeshStandardMaterial({ color: 0xe8c46a, metalness: 0.72, roughness: 0.25 }));
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.10, 0.016, 8, 18), new THREE.MeshLambertMaterial({ color: 0xe8c46a, toneMapped: false }));
   const lens = new THREE.Mesh(new THREE.CircleGeometry(0.088, 14), new THREE.MeshBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.42, side: THREE.DoubleSide }));
-  const hdl = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.016, 0.14, 8), new THREE.MeshStandardMaterial({ color: 0x6b472b, roughness: 0.65 }));
+  const hdl = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.016, 0.14, 8), new THREE.MeshLambertMaterial({ color: 0x6b472b, toneMapped: false }));
   hdl.position.y = -0.16;
   mag.add(rim, lens, hdl); mag.visible = false; g.add(mag);
-  // Water / coffee cup held while chatting or sipping!
-  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.030, 0.088, 10), new THREE.MeshStandardMaterial({ color: accent || '#fff7ed', roughness: 0.35 }));
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.028, 0.086, 10), new THREE.MeshLambertMaterial({ color: accent || '#fff7ed', toneMapped: false }));
   cup.visible = false; g.add(cup);
-  // Blocked ! icon
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.014, 10), new THREE.MeshLambertMaterial({ color: accent === '#fb923c' ? 0x2563eb : 0xef4444, toneMapped: false }));
+  pad.visible = false; g.add(pad);
   const excl = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.14, 4, 8), new THREE.MeshBasicMaterial({ color: 0xf43f5e, toneMapped: false }));
   excl.position.set(0.28, 1.56, 0.1); excl.visible = false; g.add(excl);
-  return { group: g, mag, cup, excl };
+  return { group: g, mag, cup, pad, excl };
 }
 
 function enhanceMaterial(mat) {
@@ -168,7 +169,9 @@ export function createAvatarActor(meta, loader, { onLoaded, shadowTex, useLod = 
     if (useLod) loader.load(`./${meta.modelPath}`, onGltf);
   });
 
+  let waveOv = false;
   const sb = (name, rx, ry, rz, k) => {
+    if (waveOv && (name === HD || name === RA || name === RF || name === RH)) return;
     const b = rig?.bones?.[name]; if (!b) return;
     let s = sm[name];
     if (!s) s = sm[name] = [rx, ry, rz];
@@ -196,9 +199,17 @@ export function createAvatarActor(meta, loader, { onLoaded, shadowTex, useLod = 
     }
   };
 
-  /** action: 'working' | 'chat' | 'highfive' | 'clap' | 'explain' | 'reviewing' | 'queued' | 'blocked' | 'quota_locked' | 'offline' | 'idle' */
+  const ar = /Bep|Vit|Bup/.test(meta.agent_id) ? 1.33 : 1.41;
+  const seed = meta.agent_id.charCodeAt(0) * 0.41;
+  const attachRH = (obj, ox, oy, oz) => {
+    if (!rig.bones.rightHand) return;
+    rig.bones.rightHand.n.getWorldPosition(_v); root.worldToLocal(_v);
+    obj.position.set(_v.x + ox, _v.y + oy, _v.z + oz);
+  };
+
   function updatePose({
     state = 'working', action = 'working', sit = true, moving = false,
+    walkDist = 0, worldT = 0, greet = 0, greetT = 0, ppSide = 1,
     t = 0, dt = 0.016, amp = 1, seatY = 0.44, camDist = 12,
     showLabel = false, nightBlend = 0, labelSub = null,
   }) {
@@ -209,7 +220,6 @@ export function createAvatarActor(meta, loader, { onLoaded, shadowTex, useLod = 
     }
     if (shMesh) { shMesh.visible = !sit; shMesh.material.opacity = 0.36 * (1 - nightBlend * 0.35); }
 
-    // Smooth big bold name pill: ONLY visible when near / hovered / selected!
     const targetOp = showLabel ? 1 : 0;
     label.mat.opacity += (targetOp - label.mat.opacity) * Math.min(1, dt * 10);
     label.sprite.visible = label.mat.opacity > 0.03;
@@ -217,195 +227,202 @@ export function createAvatarActor(meta, loader, { onLoaded, shadowTex, useLod = 
     label.sprite.scale.set(1.08 * ls, 0.30 * ls, 1);
     if (labelSub != null) label.update(meta, labelSub, colHex, nightBlend > 0.5);
 
-    props.mag.visible = action === 'reviewing' && !moving;
-    props.cup.visible = (action === 'chat' || action === 'idle') && !moving;
+    const waving = greet > 0.04 && !moving && action !== 'nap' && state !== 'offline';
+    props.mag.visible = action === 'reviewing' && !moving && !waving;
+    props.cup.visible = action === 'chat' && !moving && !waving;
+    props.pad.visible = action === 'pingpong' && !moving && !waving;
     props.excl.visible = action === 'blocked' && !moving;
 
-    if (!rig) { ph.position.y = Math.sin(t * 3) * 0.015 * amp; return; }
+    if (!rig) { ph.position.y = sin(t * 3) * 0.015 * amp; return; }
     setOff(state === 'offline');
-    // Subtle warm night illumination shift on avatars so they blend naturally into the Cycles night bake!
-    if (!lastOff) {
-      for (const m of rig.mats) {
-        const b = m.userData.base;
-        m.emissiveIntensity = b.em * (1.0 - nightBlend * 0.22);
-      }
-    }
+    if (!lastOff) for (const m of rig.mats) m.emissiveIntensity = m.userData.base.em * (1 - nightBlend * 0.22);
 
-    const k = Math.min(1, 1 - Math.exp(-dt * 9));
+    const k = min(1, 1 - Math.exp(-dt * 9));
     const isNap = action === 'nap' && !moving;
-    const hipsOnSeat = seatY + 0.13;
-    const drop = Math.max(0.24, rig.hy - hipsOnSeat);
+    const drop = max(0.24, rig.hy - (seatY + 0.13));
+    const wp = walkDist > 0 ? walkDist * 4.9 : t * 8.2;
+    const ws = sin(t * 0.68) * amp;
+    const tx = (!sit && !moving && !isNap && (action === 'stand' || action === 'idle' || action === 'chat' || action === 'waiting')) ? ws * 0.022 : 0;
     const ty = isNap ? 0.22 : (sit && !moving) ? (rig.by - drop) : rig.by;
-    const tz = isNap ? 0.70 : (sit && !moving) ? 0.04 : 0.0;
-    const trx = isNap ? -1.32 : 0.0;
-    const jump = (action === 'highfive' && !moving) ? Math.pow(Math.max(0, Math.sin(t * 3.8)), 3) * 0.055 * amp : 0;
-    const bob = moving ? Math.abs(Math.sin(t * 8.5)) * 0.038 * amp : jump;
+    const tz = isNap ? 0.70 : (sit && !moving) ? 0.04 : 0;
+    const trx = isNap ? -1.32 : 0;
+    const jump = (action === 'highfive' && !moving) ? pow(max(0, sin(t * 3.8)), 3) * 0.055 * amp : 0;
+    const bob = moving ? abs(sin(wp)) * 0.042 * amp : jump;
+    rig.inner.position.x += (tx - rig.inner.position.x) * k;
     rig.inner.position.y += (ty + bob - rig.inner.position.y) * k;
     rig.inner.position.z += (tz - rig.inner.position.z) * k;
     rig.inner.rotation.x += (trx - rig.inner.rotation.x) * k;
-    label.sprite.position.y = isNap ? 1.04 : (sit && !moving ? rig.th - drop : rig.th) + 0.25 + 0.02 * Math.sin(t * 2.2) * amp;
+    label.sprite.position.y = isNap ? 1.04 : (sit && !moving ? rig.th - drop : rig.th) + 0.25 + 0.02 * sin(t * 2.2) * amp;
 
-    // Reset & apply realistic blinking + emotion morphs
+    const sc0 = sin(t * 0.95);
+    const sip = (action === 'chat' && !moving && sc0 > 0.15) ? pow((sc0 - 0.15) / 0.85, 1.5) * amp : 0;
+
     for (const m of rig.byIdx.values()) if (m.morphTargetInfluences) m.morphTargetInfluences.fill(0);
-    const bc = (t * 0.29 + meta.agent_id.charCodeAt(0) * 0.41) % 1;
-    expr('blink', action === 'nap' || action === 'quota_locked' ? 1 : state === 'offline' ? 0.85 : bc > 0.96 ? Math.sin(((bc - 0.96) / 0.04) * Math.PI) : 0);
-    if (action === 'highfive' || action === 'clap' || action === 'pingpong' || action === 'waiting') expr('happy', 0.86);
-    else if (action === 'chat' || action === 'game' || action === 'stretch' || action === 'balcony' || action === 'idle') expr('happy', 0.50);
-    else if (action === 'working' || action === 'read') expr('relaxed', 0.30);
-    else if (action === 'blocked') expr('sad', 0.82);
+    const bt = t * 0.28 + seed; const bc = bt % 1;
+    const dbl = Math.floor(bt) % 3 === 0 && bc > 0.89 && bc < 0.935 ? sin(((bc - 0.89) / 0.045) * Math.PI) : 0;
+    const blk = bc > 0.955 ? sin(((bc - 0.955) / 0.045) * Math.PI) : dbl;
+    expr('blink', isNap || action === 'quota_locked' ? 1 : state === 'offline' ? 0.85 : max(blk, sip * 0.35));
+    if (waving) expr('happy', 0.86);
+    else if (action === 'highfive' || action === 'clap' || action === 'pingpong' || action === 'waiting') expr('happy', 0.84);
+    else if (action === 'chat' || action === 'game' || action === 'stretch' || action === 'balcony') { expr('happy', sip > 0.4 ? 0.32 : 0.56); if (sip > 0.4) expr('relaxed', 0.52); }
+    else if (action === 'stand' || action === 'idle') expr('happy', 0.38);
+    else if (action === 'blocked') expr('sad', 0.80);
+    else if (isNap || action === 'quota_locked') expr('relaxed', 0.55);
+    else { expr('happy', 0.24); expr('relaxed', 0.22); }
 
-    const br = Math.sin(t * 2.0) * 0.018 * amp;
+    const br = sin(t * 2) * 0.02 * amp;
+    waveOv = false;
 
     if (moving) {
-      const sw = Math.sin(t * 8.5) * 0.52 * amp;
-      sb('hips', 0.04, Math.sin(t * 8.5) * 0.07 * amp, 0, k); sb('spine', 0.05, -sw * 0.1, 0, k); sb('chest', br, 0, 0, k);
-      sb('neck', -0.03, 0, 0, k); sb('head', -0.02, 0.04 * Math.sin(t * 2) * amp, 0, k);
-      sb('leftUpperLeg', -sw, 0, -0.03, k); sb('leftLowerLeg', Math.max(0, -Math.cos(t * 8.5)) * 0.58 * amp, 0, 0, k);
-      sb('rightUpperLeg', sw, 0, 0.03, k); sb('rightLowerLeg', Math.max(0, Math.cos(t * 8.5)) * 0.58 * amp, 0, 0, k);
-      sb('leftUpperArm', sw * 0.58, 0, -1.24, k); sb('leftLowerArm', 0, -0.25, 0, k);
-      sb('rightUpperArm', -sw * 0.58, 0, 1.24, k); sb('rightLowerArm', 0, 0.25, 0, k);
+      const sw = sin(wp) * 0.58 * amp;
+      const lk = max(0, sin(wp + 0.92)) * 0.78 * amp;
+      const rk = max(0, -sin(wp + 0.92)) * 0.78 * amp;
+      sb(H, 0.05, sin(wp) * 0.09 * amp, cos(wp) * 0.025 * amp, k);
+      sb(S, 0.06 + br, -sw * 0.14, 0, k); sb(C, br, -sw * 0.1, 0, k);
+      sb(N, -0.04, 0, 0, k); sb(HD, -0.02, 0.05 * sin(t * 1.8) * amp, 0, k);
+      sb(LL, -sw, 0, -0.025, k); sb(LK, lk, 0, 0, k); sb(LFT, cos(wp) * 0.18 * amp, 0, 0, k);
+      sb(RL, sw, 0, 0.025, k); sb(RK, rk, 0, 0, k); sb(RFT, -cos(wp) * 0.18 * amp, 0, 0, k);
+      sb(LA, sw * 0.72, -0.03, -ar, k); sb(LF, 0, -(0.22 + max(0, -sw) * 0.42), 0, k); sb(LH, 0, 0, 0, k);
+      sb(RA, -sw * 0.72, 0.03, ar, k); sb(RF, 0, 0.22 + max(0, sw) * 0.42, 0, k); sb(RH, 0, 0, 0, k);
       return;
     }
 
-    // Legs: reclined on daybed, firmly seated 90° on chair, or relaxed stance
     if (action === 'nap') {
-      sb('leftUpperLeg', -0.32, -0.04, -0.05, k); sb('leftLowerLeg', 0.44, 0, 0, k);
-      sb('rightUpperLeg', -0.26, 0.04, 0.05, k); sb('rightLowerLeg', 0.36, 0, 0, k);
-      sb('leftFoot', 0.18, 0, 0, k); sb('rightFoot', 0.18, 0, 0, k);
+      sb(LL, -0.32, -0.04, -0.05, k); sb(LK, 0.44, 0, 0, k);
+      sb(RL, -0.26, 0.04, 0.05, k); sb(RK, 0.36, 0, 0, k);
+      sb(LFT, 0.18, 0, 0, k); sb(RFT, 0.18, 0, 0, k);
+    } else if (action === 'stretch' && sit) {
+      const pd = t * 5.4;
+      sb(LL, -1.16 - sin(pd) * 0.36 * amp, -0.03, -0.04, k); sb(LK, 1.24 + cos(pd) * 0.42 * amp, 0, 0, k);
+      sb(RL, -1.16 + sin(pd) * 0.36 * amp, 0.03, 0.04, k); sb(RK, 1.24 - cos(pd) * 0.42 * amp, 0, 0, k);
+      sb(LFT, 0.12, 0, 0, k); sb(RFT, 0.12, 0, 0, k);
     } else if (sit) {
-      sb('leftUpperLeg', -1.52, -0.03, -0.04, k); sb('leftLowerLeg', 1.48, 0, 0, k);
-      sb('rightUpperLeg', -1.52, 0.03, 0.04, k); sb('rightLowerLeg', 1.48, 0, 0, k);
-      sb('leftFoot', 0.04, 0, 0, k); sb('rightFoot', 0.04, 0, 0, k);
+      sb(LL, -1.52, -0.03, -0.04, k); sb(LK, 1.48, 0, 0, k);
+      sb(RL, -1.52, 0.03, 0.04, k); sb(RK, 1.48, 0, 0, k);
+      sb(LFT, 0.04, 0, 0, k); sb(RFT, 0.04, 0, 0, k);
+    } else if (action === 'pingpong') {
+      sb(LL, -0.24, -0.08, -0.1, k); sb(LK, 0.34, 0, 0, k);
+      sb(RL, -0.2, 0.08, 0.1, k); sb(RK, 0.3, 0, 0, k);
+      sb(LFT, -0.08, 0, 0, k); sb(RFT, -0.08, 0, 0, k);
     } else {
-      sb('leftUpperLeg', 0.02, -0.04, -0.04, k); sb('leftLowerLeg', 0.02, 0, 0, k);
-      sb('rightUpperLeg', -0.02, 0.04, 0.04, k); sb('rightLowerLeg', 0.02, 0, 0, k);
-      sb('leftFoot', 0, 0, 0, k); sb('rightFoot', 0, 0, 0, k);
+      const sp = action === 'stretch' ? 0.08 : 0.03;
+      sb(LL, 0.02 + max(0, ws) * 0.07, -0.05, -sp - ws * 0.025, k); sb(LK, 0.02 + max(0, ws) * 0.09, 0, 0, k);
+      sb(RL, 0.02 + max(0, -ws) * 0.07, 0.05, sp - ws * 0.025, k); sb(RK, 0.02 + max(0, -ws) * 0.09, 0, 0, k);
+      sb(LFT, 0, 0, 0, k); sb(RFT, 0, 0, 0, k);
     }
 
+    waveOv = waving;
     if (action === 'working' || action === 'queued') {
-      // Natural seated keyboard typing! Upper arms drop cleanly along torso, elbows slightly forward,
-      // forearms angled forward & slightly inward resting RIGHT over the white keyboard keys (y=0.77m)!
-      const micro = (t * 0.14 + meta.agent_id.charCodeAt(0) * 0.3) % 1;
-      const glancing = micro > 0.84; // subtle natural glance toward screen / colleague (mục 3b)
-      const tl = action === 'working' ? Math.sin(t * 15) * 0.06 * amp : 0;
-      const tr = action === 'working' ? Math.sin(t * 15 + 2.4) * 0.06 * amp : 0;
-      sb('hips', 0.04, 0, 0, k);
-      sb('spine', 0.10 + br, 0, 0, k);
-      sb('chest', 0.06, glancing ? 0.12 : 0.03 * Math.sin(t * 0.9) * amp, 0, k);
-      sb('neck', 0.02, 0, 0, k);
-      sb('head', 0.05 + 0.02 * Math.sin(t * 2.5) * amp, glancing ? 0.34 : 0.18 * Math.sin(t * 0.85) * amp, 0.03 * Math.sin(t * 1.4) * amp, k);
-      sb('leftUpperArm', -0.58 + tl * 0.16, -0.34, -1.16, k);
-      sb('leftLowerArm', -0.28 + tl, -1.18, 0.16, k);
-      sb('leftHand', 0.22, 0, -0.06, k);
-      sb('rightUpperArm', -0.58 + tr * 0.16, 0.34, 1.16, k);
-      sb('rightLowerArm', -0.28 + tr, 1.18, -0.16, k);
-      sb('rightHand', 0.22, 0, 0.06, k);
+      const gl = ((t * 0.14 + meta.agent_id.charCodeAt(0) * 0.3) % 1) > 0.84;
+      const tl = action === 'working' ? sin(t * 15) * 0.06 * amp : 0;
+      const tr = action === 'working' ? sin(t * 15 + 2.4) * 0.06 * amp : 0;
+      sb(H, 0.04, 0, 0, k); sb(S, 0.1 + br, 0, 0, k);
+      sb(C, 0.06, gl ? 0.12 : 0.03 * sin(t * 0.9) * amp, 0, k); sb(N, 0.02, 0, 0, k);
+      sb(HD, 0.05 + 0.02 * sin(t * 2.5) * amp, gl ? 0.34 : 0.18 * sin(t * 0.85) * amp, 0.03 * sin(t * 1.4) * amp, k);
+      sb(LA, -0.58 + tl * 0.16, -0.34, -1.16, k); sb(LF, -0.28 + tl, -1.18, 0.16, k); sb(LH, 0.22, 0, -0.06, k);
+      sb(RA, -0.58 + tr * 0.16, 0.34, 1.16, k); sb(RF, -0.28 + tr, 1.18, -0.16, k); sb(RH, 0.22, 0, 0.06, k);
     } else if (action === 'chat') {
-      // Standing at pantry water dispenser chatting warmly & taking alternating sips of water!
-      const sip = Math.pow(Math.max(0, Math.sin(t * 0.95)), 6) * amp;
-      const talk = Math.sin(t * 4.2) * 0.12 * amp;
-      sb('hips', 0, Math.sin(t * 1.1) * 0.05 * amp, 0, k);
-      sb('spine', 0.02 + br, Math.sin(t * 0.8) * 0.05 * amp, 0, k);
-      sb('chest', 0.02, 0.06 * Math.sin(t * 1.3) * amp, 0, k);
-      sb('neck', 0, 0, 0, k);
-      sb('head', -0.03 + Math.sin(t * 2.6) * 0.08 * amp - sip * 0.10, 0.12 * Math.sin(t * 1.1) * amp, 0.06 * Math.sin(t * 1.7) * amp, k);
-      // Left hand gesturing animatedly while talking
-      sb('leftUpperArm', -0.35 + talk * 0.6, -0.18, -1.10 + talk * 0.3, k);
-      sb('leftLowerArm', -0.55 + talk, -0.65, 0, k);
-      // Right hand holding water cup, lifting periodically for a sip!
-      sb('rightUpperArm', -0.42 - sip * 0.52, 0.20, 1.12 - sip * 0.22, k);
-      sb('rightLowerArm', -0.65 - sip * 0.45, 0.72 + sip * 0.35, 0, k);
-      if (rig.bones.rightHand) {
-        rig.bones.rightHand.n.getWorldPosition(_v); root.worldToLocal(_v);
-        props.cup.position.set(_v.x, _v.y + 0.02, _v.z + 0.04);
-      }
+      const talk = sin(t * 3.8) * 0.14 * amp;
+      sb(H, 0.01, ws * 0.06, ws * 0.04, k); sb(S, 0.02 + br, -ws * 0.03, -ws * 0.03, k);
+      sb(C, 0.02, 0.05 * sin(t * 1.3) * amp, 0, k); sb(N, 0, 0, 0, k);
+      sb(HD, -0.02 + sin(t * 2.4) * 0.06 * amp - sip * 0.16, 0.1 * sin(t * 1.1) * amp, 0.05 * sin(t * 1.6) * amp, k);
+      sb(LA, -0.18 + talk * 0.45, -0.06, -(ar - 0.06), k); sb(LF, 0, -0.62 - talk * 0.5, -0.1, k); sb(LH, 0, 0, 0, k);
+      sb(RA, -0.34 - sip * 0.72, 0.14 + sip * 0.18, ar - 0.08 - sip * 0.18, k);
+      sb(RF, 0, 1.02 + sip * 0.72, 0.14 + sip * 0.28, k); sb(RH, 0.16 + sip * 0.28, 0, 0, k);
+      attachRH(props.cup, 0, 0.03, 0.03);
     } else if (action === 'highfive') {
-      // Energetic celebratory QA PASS high-five! Right arm reaches UP (+Y) & FORWARD (+Z) so palms slap together!
-      const slap = Math.pow(0.5 + 0.5 * Math.sin(t * 3.8), 2) * amp;
-      sb('hips', -0.02, 0.06, 0, k);
-      sb('spine', 0.04 + slap * 0.05, 0.08, 0, k);
-      sb('chest', br, 0.06, 0, k);
-      sb('neck', 0, 0, 0, k);
-      sb('head', -0.08, -0.10, 0.04 * slap, k);
-      sb('leftUpperArm', 0.10, -0.10, -1.16, k); sb('leftLowerArm', -0.25, -0.45, 0, k);
-      // Euler 'XYZ' applies Rz -> Ry -> Rx on rest (-1,0,0): rz=-0.72 lifts up 41°, ry=+1.54 aims straight +Z toward partner!
-      sb('rightUpperArm', -0.06 * slap, 1.54 + slap * 0.08, -0.72 - slap * 0.08, k);
-      sb('rightLowerArm', -0.06, 0.22 + slap * 0.14, -0.34, k);
-      sb('rightHand', 0.24, 0, -0.22, k);
+      const slap = pow(0.5 + 0.5 * sin(t * 3.8), 2) * amp;
+      sb(H, -0.02, 0.06, 0, k); sb(S, 0.04 + slap * 0.05, 0.08, 0, k); sb(C, br, 0.06, 0, k);
+      sb(N, 0, 0, 0, k); sb(HD, -0.08, -0.1, 0.04 * slap, k);
+      sb(LA, 0.06, -0.05, -ar, k); sb(LF, 0, -0.34, 0, k);
+      sb(RA, -0.06 * slap, 1.54 + slap * 0.08, -0.72 - slap * 0.08, k);
+      sb(RF, -0.06, 0.22 + slap * 0.14, -0.34, k); sb(RH, 0.24, 0, -0.22, k);
     } else if (action === 'clap') {
-      // Seated cheerful applause (Chị Bẹp celebrating QA PASS!)
-      const cl = Math.abs(Math.sin(t * 9.0)) * amp;
-      sb('hips', 0.02, 0, 0, k); sb('spine', 0.04 + br, 0, 0, k); sb('chest', 0.02, 0, 0, k);
-      sb('neck', 0, 0, 0, k); sb('head', -0.04 + 0.05 * cl, 0.14 * Math.sin(t * 2.0) * amp, 0.06 * Math.sin(t * 2.5) * amp, k);
-      sb('leftUpperArm', -0.62, -0.26, -1.04, k); sb('leftLowerArm', -0.58, -1.05 + cl * 0.32, 0, k);
-      sb('rightUpperArm', -0.62, 0.26, 1.04, k); sb('rightLowerArm', -0.58, 1.05 - cl * 0.32, 0, k);
+      const cl = abs(sin(t * 9)) * amp;
+      sb(H, 0.02, 0, 0, k); sb(S, 0.04 + br, 0, 0, k); sb(C, 0.02, 0, 0, k);
+      sb(N, 0, 0, 0, k); sb(HD, -0.04 + 0.05 * cl, 0.14 * sin(t * 2) * amp, 0.06 * sin(t * 2.5) * amp, k);
+      sb(LA, -0.58, -0.22, -1.14, k); sb(LF, 0, -1.18 + cl * 0.34, -0.18, k);
+      sb(RA, -0.58, 0.22, 1.14, k); sb(RF, 0, 1.18 - cl * 0.34, 0.18, k);
     } else if (action === 'explain') {
-      // QA FAIL: standing next to maker desk pointing at monitor & discussing constructively
-      const pt = Math.sin(t * 3.0) * 0.08 * amp;
-      sb('hips', 0.04, 0, 0, k); sb('spine', 0.12 + br, 0, 0, k); sb('chest', 0.06, 0, 0, k);
-      sb('neck', 0, 0, 0, k); sb('head', 0.08, 0.15 * Math.sin(t * 1.6) * amp, 0.05, k);
-      sb('leftUpperArm', -0.25, -0.1, -1.2, k); sb('leftLowerArm', -0.4, -0.5, 0, k);
-      sb('rightUpperArm', -0.95 + pt, 0.15, 0.85, k); sb('rightLowerArm', -0.25 + pt, 0.35, 0, k);
+      const pt = sin(t * 3) * 0.08 * amp;
+      sb(H, 0.03, 0, 0, k); sb(S, 0.1 + br, 0, 0, k); sb(C, 0.05, 0, 0, k);
+      sb(N, 0, 0, 0, k); sb(HD, 0.06, 0.15 * sin(t * 1.6) * amp, 0.04, k);
+      sb(LA, -0.08, -0.05, -ar, k); sb(LF, 0, -0.32, 0, k);
+      sb(RA, -0.82 + pt, 0.14, 1.12, k); sb(RF, 0, 0.48 + pt, 0.06, k);
     } else if (action === 'reviewing') {
-      const sc = Math.sin(t * 1.9) * 0.2 * amp;
-      sb('hips', 0, 0.05, 0, k); sb('spine', 0.04 + br, 0, 0, k); sb('chest', 0.02, sc * 0.25, 0, k);
-      sb('neck', 0, 0, 0, k); sb('head', 0.02 * Math.sin(t * 2.5) * amp, sc, 0.05 * Math.sin(t * 1.4) * amp, k);
-      sb('leftUpperArm', -0.18, -0.08, -1.22, k); sb('leftLowerArm', -0.35, -0.45, 0, k);
-      sb('rightUpperArm', -0.88, 0.22, 0.78, k); sb('rightLowerArm', -0.65, 0.85 + sc * 0.25, 0, k);
-      if (rig.bones.rightHand) {
-        rig.bones.rightHand.n.getWorldPosition(_v); root.worldToLocal(_v);
-        props.mag.position.set(_v.x, _v.y + 0.12, _v.z + 0.10);
-        props.mag.rotation.set(0.2, sc * 0.7, -0.2);
-      }
+      const sc = sin(t * 1.9) * 0.2 * amp;
+      sb(H, 0, 0.05, 0, k); sb(S, 0.04 + br, 0, 0, k); sb(C, 0.02, sc * 0.25, 0, k);
+      sb(N, 0, 0, 0, k); sb(HD, 0.02 * sin(t * 2.5) * amp, sc, 0.05 * sin(t * 1.4) * amp, k);
+      sb(LA, -0.06, -0.04, -ar, k); sb(LF, 0, -0.26, 0, k);
+      sb(RA, -0.78, 0.2, 1.1, k); sb(RF, 0, 0.96 + sc * 0.25, 0.12, k);
+      attachRH(props.mag, 0, 0.12, 0.09); props.mag.rotation.set(0.2, sc * 0.7, -0.2);
     } else if (action === 'blocked') {
-      const sh = Math.sin(t * 5.0) * 0.12 * amp;
-      sb('hips', 0.05, 0, 0, k); sb('spine', 0.2, 0, 0, k); sb('chest', 0.1, 0, 0, k);
-      sb('neck', 0.06, 0, 0, k); sb('head', 0.2, sh, sh * 0.3, k);
-      sb('leftUpperArm', -1.12, -0.35, -0.55, k); sb('leftLowerArm', -0.25, -1.65, 0, k);
-      sb('rightUpperArm', -1.12, 0.35, 0.55, k); sb('rightLowerArm', -0.25, 1.65, 0, k);
-      props.excl.position.y = 1.54 + Math.sin(t * 6) * 0.06 * amp;
+      const sh = sin(t * 5) * 0.12 * amp;
+      sb(H, 0.05, 0, 0, k); sb(S, 0.2, 0, 0, k); sb(C, 0.1, 0, 0, k);
+      sb(N, 0.06, 0, 0, k); sb(HD, 0.2, sh, sh * 0.3, k);
+      sb(LA, -1.08, -0.26, -0.78, k); sb(LF, 0, -1.65, -0.22, k);
+      sb(RA, -1.08, 0.26, 0.78, k); sb(RF, 0, 1.65, 0.22, k);
+      props.excl.position.y = 1.54 + sin(t * 6) * 0.06 * amp;
     } else if (action === 'pingpong') {
-      const sw = Math.sin(t * 4.2) * amp;
-      sb('hips', 0.08, sw * 0.22, 0, k); sb('spine', 0.14 + br, sw * 0.24, 0, k); sb('chest', 0.06, sw * 0.18, 0, k);
-      sb('neck', -0.06, 0, 0, k); sb('head', -0.08, -sw * 0.18, 0, k);
-      sb('leftUpperArm', -0.35, -0.2, -1.02, k); sb('leftLowerArm', -0.45, -0.7, 0, k);
-      sb('rightUpperArm', -0.58 + sw * 0.38, 0.52 + sw * 0.58, 0.72, k);
-      sb('rightLowerArm', -0.38, 0.85 + sw * 0.42, 0, k);
+      const hit = cos((worldT * 2.1 - (ppSide > 0 ? 0 : 1)) * Math.PI) * amp;
+      sb(H, 0.1, -hit * 0.24, 0, k); sb(S, 0.16 + br, -hit * 0.28, 0, k); sb(C, 0.08, -hit * 0.18, 0, k);
+      sb(N, -0.08, 0, 0, k); sb(HD, -0.1, hit * 0.22, 0, k);
+      sb(LA, -0.26, -0.1, -(ar - 0.12), k); sb(LF, 0, -0.78, -0.08, k);
+      sb(RA, -0.44 - hit * 0.48, 0.24 + hit * 0.48, 1.04 - max(0, hit) * 0.24, k);
+      sb(RF, 0, 0.86 + hit * 0.46, 0.16, k); sb(RH, 0.1, hit * 0.25, 0, k);
+      attachRH(props.pad, 0, 0.02, 0.07); props.pad.rotation.set(Math.PI * 0.46, hit * 0.45, 0.18);
     } else if (action === 'game') {
-      const ch = Math.sin(t * 6.5) * 0.12 * amp;
-      sb('hips', -0.06, 0, 0, k); sb('spine', 0.08 + br, ch * 0.4, 0, k); sb('chest', 0.04, 0, 0, k);
-      sb('neck', 0, 0, 0, k); sb('head', 0.06 + ch * 0.3, Math.sin(t * 1.9) * 0.16 * amp, ch * 0.25, k);
-      sb('leftUpperArm', -0.55 + ch, -0.25, -1.08, k); sb('leftLowerArm', -0.55, -1.15, 0, k);
-      sb('rightUpperArm', -0.55 - ch, 0.25, 1.08, k); sb('rightLowerArm', -0.55, 1.15, 0, k);
+      const ch = sin(t * 6.5) * 0.1 * amp;
+      sb(H, -0.06, 0, 0, k); sb(S, 0.08 + br, ch * 0.35, 0, k); sb(C, 0.04, 0, 0, k);
+      sb(N, 0, 0, 0, k); sb(HD, 0.06 + ch * 0.25, sin(t * 1.9) * 0.14 * amp, ch * 0.2, k);
+      sb(LA, -0.48 + ch, -0.18, -1.24, k); sb(LF, 0, -1.18, -0.16, k);
+      sb(RA, -0.48 - ch, 0.18, 1.24, k); sb(RF, 0, 1.18, 0.16, k);
     } else if (action === 'stretch') {
-      const st = Math.sin(t * 1.7) * amp;
-      sb('hips', 0, 0, st * 0.06, k); sb('spine', -0.05, 0, st * 0.14, k); sb('chest', -0.06, 0, st * 0.12, k);
-      sb('neck', -0.04, 0, 0, k); sb('head', -0.10, st * 0.12, st * 0.08, k);
-      sb('leftUpperArm', -0.2, -0.4, 0.78 + st * 0.22, k); sb('leftLowerArm', 0, -0.35, 0.2, k);
-      sb('rightUpperArm', -0.2, 0.4, -0.78 + st * 0.22, k); sb('rightLowerArm', 0, 0.35, -0.2, k);
+      if (sit) {
+        const pd = sin(t * 5.4) * 0.04 * amp;
+        sb(H, 0.06, pd, 0, k); sb(S, 0.16 + br, -pd, 0, k); sb(C, 0.08, 0, 0, k);
+        sb(N, -0.08, 0, 0, k); sb(HD, -0.06, sin(t * 1.4) * 0.1 * amp, 0, k);
+        sb(LA, -0.72, -0.1, -1.24, k); sb(LF, 0, -0.45, 0, k);
+        sb(RA, -0.72, 0.1, 1.24, k); sb(RF, 0, 0.45, 0, k);
+      } else {
+        const st = sin(t * 1.45) * amp;
+        sb(H, 0, 0, st * 0.07, k); sb(S, -0.04, 0, st * 0.2, k); sb(C, -0.05, 0, st * 0.16, k);
+        sb(N, -0.04, 0, 0, k); sb(HD, -0.08, st * 0.1, st * 0.12, k);
+        sb(LA, -0.14, -0.16, 1.04 + st * 0.2, k); sb(LF, 0, -0.18, 0.34, k);
+        sb(RA, -0.14, 0.16, -1.04 + st * 0.2, k); sb(RF, 0, 0.18, -0.34, k);
+      }
     } else if (action === 'nap' || action === 'quota_locked') {
-      const nd = Math.sin(t * 1.4) * 0.03 * amp;
-      sb('hips', 0, 0, 0, k); sb('spine', 0.04 + br * 1.3, 0, 0, k); sb('chest', 0.04, 0, 0, k);
-      sb('neck', 0.08, 0, 0, k); sb('head', 0.10 + nd, 0.16, 0.10, k);
-      sb('leftUpperArm', 0.04, -0.06, -1.38, k); sb('leftLowerArm', -0.18, -0.62, 0, k);
-      sb('rightUpperArm', 0.04, 0.06, 1.38, k); sb('rightLowerArm', -0.18, 0.62, 0, k);
+      sb(H, 0, 0, 0, k); sb(S, 0.04 + br * 1.3, 0, 0, k); sb(C, 0.04, 0, 0, k);
+      sb(N, 0.08, 0, 0, k); sb(HD, 0.1 + sin(t * 1.4) * 0.03 * amp, 0.16, 0.1, k);
+      sb(LA, 0.04, -0.06, -1.38, k); sb(LF, 0, -0.35, -0.08, k);
+      sb(RA, 0.04, 0.06, 1.38, k); sb(RF, 0, 0.35, 0.08, k);
     } else if (action === 'waiting') {
-      const wv = Math.sin(t * 5.8) * 0.26 * amp;
-      sb('hips', 0, 0, 0, k); sb('spine', 0.02 + br, 0, 0, k); sb('chest', 0, 0, 0, k);
-      sb('neck', 0, 0, 0, k); sb('head', -0.05, Math.sin(t * 1.8) * 0.15 * amp, 0.08, k);
-      sb('leftUpperArm', 0.05, -0.08, -1.24, k); sb('leftLowerArm', -0.18, -0.3, 0, k);
-      sb('rightUpperArm', -0.1, 1.15, -0.88, k); sb('rightLowerArm', 0, 0.15, -0.55 + wv, k);
+      const wv = sin(t * 5.8) * 0.28 * amp;
+      sb(H, 0, ws * 0.05, ws * 0.035, k); sb(S, 0.02 + br, 0, -ws * 0.025, k); sb(C, 0, 0, 0, k);
+      sb(N, 0, 0, 0, k); sb(HD, -0.04, sin(t * 1.8) * 0.14 * amp, 0.07, k);
+      sb(LA, -0.04, -0.04, -ar, k); sb(LF, 0, -0.22, -0.04, k);
+      sb(RA, -0.08, 1.05, -0.84, k); sb(RF, 0, 0.18, -0.62 + wv, k);
     } else if (action === 'balcony' || action === 'read') {
       const rd = action === 'read';
-      sb('hips', 0.04, 0, 0, k); sb('spine', rd ? 0.08 : 0.12 + br, 0, 0, k); sb('chest', 0.04, 0, 0, k);
-      sb('neck', 0, 0, 0, k); sb('head', rd ? 0.22 : -0.04, Math.sin(t * 0.7) * 0.22 * amp, 0, k);
-      sb('leftUpperArm', rd ? -0.52 : -0.36, -0.18, -1.08, k); sb('leftLowerArm', -0.58, -0.92, 0, k);
-      sb('rightUpperArm', rd ? -0.52 : -0.36, 0.18, 1.08, k); sb('rightLowerArm', -0.58, 0.92, 0, k);
+      sb(H, 0.04, 0, 0, k); sb(S, rd ? 0.07 : 0.11 + br, 0, 0, k); sb(C, 0.04, 0, 0, k);
+      sb(N, 0, 0, 0, k); sb(HD, rd ? 0.2 : -0.03, sin(t * 0.7) * 0.2 * amp, 0, k);
+      sb(LA, rd ? -0.42 : -0.32, -0.1, -1.24, k); sb(LF, 0, rd ? -1.05 : -0.82, -0.1, k);
+      sb(RA, rd ? -0.42 : -0.32, 0.1, 1.24, k); sb(RF, 0, rd ? 1.05 : 0.82, 0.1, k);
     } else {
-      sb('hips', 0, 0, 0, k); sb('spine', 0.02 + br, 0, 0, k); sb('chest', 0, 0, 0, k);
-      sb('neck', 0, 0, 0, k); sb('head', 0, 0.12 * Math.sin(t * 0.8) * amp, 0, k);
-      sb('leftUpperArm', -0.15, -0.08, -1.22, k); sb('leftLowerArm', -0.2, -0.35, 0, k);
-      sb('rightUpperArm', -0.15, 0.08, 1.22, k); sb('rightLowerArm', -0.2, 0.35, 0, k);
+      sb(H, 0.01, ws * 0.07, ws * 0.045, k); sb(S, 0.02 + br, -ws * 0.04, -ws * 0.032, k);
+      sb(C, br * 0.8, sin(t * 0.5) * 0.04 * amp, -ws * 0.012, k); sb(N, 0, 0, 0, k);
+      sb(HD, 0.01 + sin(t * 1.1) * 0.025 * amp, sin(t * 0.75) * 0.1 * amp, 0.035 * sin(t * 0.62) * amp, k);
+      sb(LA, -0.04 + sin(t * 0.9) * 0.025 * amp, -0.04, -(ar - br * 0.5), k);
+      sb(LF, 0, -0.22, -0.04, k); sb(LH, 0, 0, -0.05, k);
+      sb(RA, -0.05 - sin(t * 0.9) * 0.025 * amp, 0.04, ar - br * 0.5, k);
+      sb(RF, 0, 0.22, 0.04, k); sb(RH, 0, 0, 0.05, k);
+    }
+
+    if (waving) {
+      waveOv = false;
+      const wv = sin(greetT * 8.8) * 0.34 * amp;
+      sb(HD, -0.04 + sin(greetT * 6.4) * 0.11 * amp, 0.08 * sin(greetT * 2.4) * amp, 0.08, k);
+      sb(RA, -0.1, 1.12, -0.88, k); sb(RF, 0, 0.16, -0.58 + wv, k); sb(RH, 0.1, 0, wv * 0.24, k);
     }
   }
 

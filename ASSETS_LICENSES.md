@@ -18,7 +18,7 @@ Tất cả 10 file `.glb` được tối ưu từ `.vrm` gốc bằng `@gltf-tra
 | `Lumi` | Lumi | `lumi.glb` (338 KB) · `lumi_lod.glb` (224 KB) | 27,068 → 10,784 / 8,188 | 8 | `HairSample_Female.vrm` *(tóc đen tím khớp avatar & áo xanh ngọc)* | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/HairSample_Female.vrm) |
 | `Aria` | Aria | `aria.glb` (388 KB) · `aria_lod.glb` (238 KB) | 34,395 → 11,667 / 7,873 | 7 | `Sendagaya_Shibu.vrm` | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Sendagaya_Shibu.vrm) |
 | `QA` | QA | `qa.glb` (392 KB) · `qa_lod.glb` (242 KB) | 31,211 → 10,889 / 7,537 | 8 | `Sendagaya_Shino.vrm` | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Sendagaya_Shino.vrm) |
-| `AntiHome` | Anti Home | `antihome.glb` (391 KB) · `antihome_lod.glb` (241 KB) | 39,548 → 11,946 / 8,330 | 7 | `Sakurada_Fumiriya.vrm` *(cắt da chân khuất dưới quần dài chống xuyên lưới)* | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Sakurada_Fumiriya.vrm) |
+| `AntiHome` | Anti Home | `antihome.glb` (391 KB) · `antihome_lod.glb` (241 KB) | 39,548 → 11,946 / 8,330 | 7 | `Sakurada_Fumiriya.vrm` *(tóc cam đồng thống nhất; cắt da chân khuất dưới quần dài)* | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/Sakurada_Fumiriya.vrm) |
 | `AntiWork` | Anti Work | `antiwork.glb` (344 KB) · `antiwork_lod.glb` (217 KB) | 24,858 → 10,764 / 7,656 | 7 | `HairSample_Male.vrm` *(tóc xanh đen & áo lam rực)* | pixiv Inc. (VRoid Studio Beta) | **CC0 1.0 Universal** (`commercial: Allow`) | [madjin/vrm-samples](https://github.com/madjin/vrm-samples/blob/master/vroid/beta/HairSample_Male.vrm) |
 | `Mate20X` | Mate 20X | `mate20x.glb` (529 KB) · `mate20x_lod.glb` (323 KB) | 45,058 → 20,685 / 15,427 | 7 | `Seed-san.vrm` *(gỡ mesh `robo_arm` vướng bàn)* | **VirtualCast, Inc.** | **VRM Public License 1.0** (`commercial: corporation`, `allowRedistribution: true`, `allowModificationRedistribution`, **ghi công bắt buộc**) | [vrm-c/vrm-specification](https://github.com/vrm-c/vrm-specification/tree/master/samples/Seed-san) · [VRM License 1.0](https://vrm.dev/en/licenses/1.0/index) |
 
@@ -71,6 +71,16 @@ Tất cả được tải từ API chính thức **Poly Haven** (`api.polyhaven.
 | `assets/textures/oak_albedo.webp`, `oak_rough.webp` | 25 KB + 49 KB (`512×512`) | `oak_veneer_01` | **CC0 1.0 Universal** | [polyhaven.com/a/oak_veneer_01](https://polyhaven.com/a/oak_veneer_01) |
 
 *(Vách kính QA & lan can kính ban công động, đèn beacon trạng thái QA nhỏ gọn, LED tủ server, bầu trời ngày/đêm 6×2, nắng xiên cộng hưởng, 14 màn hình code/TV gộp atlas, bảng trắng kế hoạch & bảng thông báo treo sát tường, biển `MUSE NEXT · STUDIO 3D`, 12 nhãn khu dán sàn trong phòng, bóng bàn cam nảy, tập hồ sơ bay maker→QA, hạt bụi nắng/đèn dây/khói cà phê/pháo giấy, mèo `Miu` đi dạo được **tự dựng procedural** trong `src/office-m1.js`, `src/life-fsm.js` và `src/avatar-rig.js`.)*
+
+> **Ảnh đại diện (`assets/avatars/*.webp`, `256×256` WebP):** Từ M1c, toàn bộ **10 ảnh chân dung** được render trực tiếp từ chính 10 file `.glb` tối ưu ở bảng trên (cùng góc telephoto `26°`, nền gradient màu riêng từng agent, ánh sáng Phong/Lambert giống cảnh 3D), kế thừa nguyên vẹn giấy phép tương ứng (9 **CC0 1.0 Universal** + 1 `Mate20X.webp` từ `Seed-san` **VRM Public License 1.0** có ghi công **VirtualCast, Inc.**).
+
+---
+
+## 3b. Hoạt ảnh & Máy trạng thái hành vi (`src/avatar-rig.js`, `src/life-fsm.js`)
+
+- **100% hoạt ảnh tự viết procedural (quaternion kinematic theo thời gian & quãng đường di chuyển)** ngay trong mã nguồn repo — **không sử dụng** clip BVH/FBX bên thứ ba (không dùng Mixamo hay tài sản hoạt ảnh độc quyền từ trò chơi/phim).
+- Bao gồm: đứng tự nhiên (tay thả xuôi, thở nhẹ, đổi trọng tâm), phản hồi khi được chọn (vẫy tay + gật đầu + cười rạng rỡ), chớp mắt đơn/kép & cười nhẹ (`blink`/`happy`/`relaxed`/`sad` blendshape gốc của từng `.vrm`), đi bộ đồng bộ quãng đường (`walkDist` — nâng gối pha vung, đánh tay đối xứng, không trượt chân), ngồi gõ phím, uống nước/cà phê pantry, đánh bóng bàn qua lại đồng bộ bóng cam + vợt, yoga giãn cơ & đạp xe thể dục, ngồi sofa game/cờ, đọc sách, ngắm ban công, ngủ trưa trên giường, đập tay & vỗ tay QA ĐẠT, trao đổi QA FAIL, kiểm tra QA với kính lúp, đường đi BFS tránh vật cản (`buildWalkPath`) và FSM §3b (`createLifeFsm`).
+- **Giấy phép:** mã nguồn gốc thuộc repository `Vitbupdk/van-phong-3d` (tự phát triển, ngân sách `0`, được phép sử dụng & phân phối tự do trong dự án).
 
 ---
 

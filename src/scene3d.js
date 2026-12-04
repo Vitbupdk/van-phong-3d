@@ -1,5 +1,4 @@
-// M1 Full 10-Agent 3D Engine — Cycles baked Day/Night crossfade, AgX tone mapping, subtle bloom/vignette,
-// closer default diorama framing (+18% char size), crisp glowing status rings, LOD1 auto-switch, §3b life FSM.
+// M1c Full 10-Agent 3D Engine — Cycles baked Day/Night, opaque Phong/Lambert avatars, LOD1, §3b life FSM.
 import * as THREE from 'three';
 import {
   OrbitControls, GLTFLoader, DRACOLoader,
@@ -17,14 +16,13 @@ export { LIFE_EVENTS };
 const IS_MOBILE = typeof navigator !== 'undefined' && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '');
 export const isVietnamNight = (d = new Date()) => { const h = (d.getUTCHours() + 7) % 24; return h >= 18 || h < 6; };
 
-// Standardized Mục 4 camera presets — zoomed ~18% closer so all 10 agents feel vibrant & prominent!
 const CAM_PRESETS = {
-  wide:     { pos: [8.9, 8.0, 10.8],    target: [0.05, 0.64, 0.30] },    // Toàn cảnh 9 khu + §3b (gần & trọn khung!)
-  close:    { pos: [-1.15, 1.54, 3.68], target: [-1.62, 1.04, 1.48] },   // Cận Chị Bẹp ngồi ghế hồng gõ phím
-  close3:   { pos: [-0.02, 1.48, 4.18], target: [-0.02, 1.16, 0.72] },   // Cận 4 nhân vật đứng cạnh nhau so màu!
-  life3b:   { pos: [2.15, 3.95, 8.75],  target: [2.25, 0.74, 2.95] },    // Góc §3b: ngủ trưa nằm nệm + sofa cờ/game + bóng bàn đôi!
-  pantry:   { pos: [-1.95, 2.15, -0.35],target: [-4.65, 1.04, -2.95] },  // Cận Pantry tán dóc + kệ sách + rèm cửa sổ nắng
-  highfive: { pos: [-0.14, 1.78, 4.18], target: [-0.14, 1.24, 0.76] },   // Cận đập tay QA ĐẠT giữa lối đi nắng
+  wide:     { pos: [8.9, 8.0, 10.8],    target: [0.05, 0.64, 0.30] },
+  close:    { pos: [-1.15, 1.54, 3.68], target: [-1.62, 1.04, 1.48] },
+  close3:   { pos: [-0.02, 1.48, 4.18], target: [-0.02, 1.16, 0.72] },
+  life3b:   { pos: [1.15, 5.45, 11.85], target: [1.15, 0.62, 2.20] },
+  pantry:   { pos: [-1.95, 2.15, -0.35],target: [-4.65, 1.04, -2.95] },
+  highfive: { pos: [-0.14, 1.78, 4.18], target: [-0.14, 1.24, 0.76] },
 };
 
 const VIGNETTE_SHADER = {
@@ -142,9 +140,8 @@ export function createOfficeScene({
   let data = null; let dataAgeSec = null; let selectedId = null; let hoveredId = null;
   let camAnim = null; let loadedCount = 0;
 
-  // Keep full 320px GLBs for close-up hero/front chars on PC; lean LOD1 on Mate 20X & heavy Mate20X mesh!
   const PC_HI = new Set(['Bep']);
-  const fsm = createLifeFsm(NEXT_ROSTER.map((m) => m.agent_id));
+  const fsm = createLifeFsm(NEXT_ROSTER.map((m) => m.agent_id), { minHoldSec: 8, maxHoldSec: 15 });
   const actors = NEXT_ROSTER.map((meta, i) => {
     const id = meta.agent_id;
     const home = deskHome(id);
@@ -157,7 +154,7 @@ export function createOfficeScene({
     scene.add(actor.root);
     return {
       meta, actor, id, home,
-      goal: [...home], path: [], ry: home[2], phase: i * 1.15,
+      goal: [...home], path: [], ry: home[2], phase: i * 1.15, walkDist: 0, greetLeft: 0, greetT: 0,
       state: 'working', action: 'working', sit: true, seatY: 0.44, sub: 'Đang làm',
     };
   });
@@ -226,12 +223,11 @@ export function createOfficeScene({
       for (const [id, x, z, ry, act, sub] of ring) sendTo(byId[id], [x, z, ry], 'working', act, false, 0.44, sub, instant);
       for (const a of actors) if (!setIds.has(a.id)) sendTo(a, a.home, 'working', 'working', true, 0.44, 'Trực hệ thống', instant);
     } else if (eventMode === 'trio') {
-      // Close-up color-comparison lineup (hide flying yellow dossier distraction overhead):
       const line = [
-        ['Bep',      -1.20, 0.74,  0.08, 'working', 'chat', 'Tóc đỏ ruby · Điều phối'],
-        ['Vit',      -0.40, 0.70,  0.04, 'idle',    'chat', 'Tóc nâu hạt dẻ · Vàng'],
-        ['Bup',       0.40, 0.70, -0.04, 'waiting_operator', 'waiting', 'Tóc vàng · Ruy-băng ngọc'],
-        ['AntiHome',  1.20, 0.76, -0.10, 'working', 'chat', 'Tóc đào-tím · Áo chàm'],
+        ['Bep',      -1.20, 0.74,  0.08, 'working', 'stand', 'Tóc đỏ ruby · Điều phối'],
+        ['Vit',      -0.40, 0.70,  0.04, 'idle',    'stand', 'Tóc nâu hạt dẻ · Vàng'],
+        ['Bup',       0.40, 0.70, -0.04, 'waiting_operator', 'stand', 'Tóc vàng · Ruy-băng ngọc'],
+        ['AntiHome',  1.20, 0.76, -0.10, 'working', 'stand', 'Tóc cam đồng · Áo chàm'],
       ];
       const ids = new Set(line.map((x) => x[0]));
       for (const [id, x, z, ry, st, act, sub] of line) sendTo(byId[id], [x, z, ry], st, act, false, 0.44, sub, instant);
@@ -266,10 +262,9 @@ export function createOfficeScene({
           else sendTo(a, a.home, st, st === 'queued' ? 'queued' : 'working', true, 0.44, a.id === 'Bep' ? 'T-12 · Lập kế hoạch' : tag, instant);
         }
       }
-      // Make sure in initial auto demo step 0, pair pantry chat & seat idle on sofa so nobody plays ping-pong alone!
       const idleCount = actors.filter((a) => a.state === 'idle').length;
       if (idleCount <= 1 && !data?.isLive) {
-        const pair = [['Vit', 'pantry_a'], ['Lumi', 'pantry_b'], ['AntiWork', 'balcony']];
+        const pair = [['Vit', 'pantry_a'], ['Lumi', 'pantry_b'], ['AntiWork', 'yoga']];
         for (const [id, sk] of pair) {
           if (['working', 'queued', 'idle', 'offline'].includes(byId[id].state)) {
             fsm.assignIdle(id, sk);
@@ -342,7 +337,11 @@ export function createOfficeScene({
     ray.setFromCamera(ndc, camera);
     return ray.intersectObjects(actors.map((a) => a.actor.root), true).find((h) => h.object.userData?.agentId)?.object.userData.agentId || null;
   };
-  const selectAgent = (id) => { selectedId = ROSTER_BY_ID[id] ? id : null; marker.visible = Boolean(selectedId && byId[selectedId]); };
+  const selectAgent = (id) => {
+    selectedId = ROSTER_BY_ID[id] ? id : null;
+    marker.visible = Boolean(selectedId && byId[selectedId]);
+    if (selectedId && byId[selectedId]) { byId[selectedId].greetLeft = 2.6; byId[selectedId].greetT = 0; }
+  };
 
   const offs = [
     on(canvas, 'pointerdown', (e) => { camAnim = null; down = [e.clientX, e.clientY]; }),
@@ -380,12 +379,19 @@ export function createOfficeScene({
       syncDynamicLights(nightBlend);
     }
 
-    // Autonomous §3b FSM: idle agents periodically pick new activities & stroll along aisles!
     if (eventMode === 'auto' && !reduced) {
       const idleIds = actors.filter((a) => a.state === 'idle').map((a) => a.id);
       const swaps = fsm.step(dt, idleIds);
       for (const [id, sk] of swaps) {
-        const sl = LIFE_SLOTS[sk];
+        let pick = sk;
+        if ((sk === 'pingpong_a' || sk === 'pingpong_b') && idleIds.length >= 2) {
+          const mate = idleIds.find((x) => x !== id && fsm.getSlot(x)?.key !== (sk === 'pingpong_a' ? 'pingpong_b' : 'pingpong_a'));
+          const osk = sk === 'pingpong_a' ? 'pingpong_b' : 'pingpong_a';
+          if (mate) { fsm.assignIdle(mate, osk); const osl = LIFE_SLOTS[osk]; sendTo(byId[mate], osl.pos, 'idle', osl.action, osl.sit, osl.seatY, osl.sub, false); }
+        } else if ((sk === 'pingpong_a' || sk === 'pingpong_b') && idleIds.length < 2) {
+          pick = fsm.assignIdle(id, 'yoga') || sk;
+        }
+        const sl = LIFE_SLOTS[pick];
         if (sl && byId[id]) sendTo(byId[id], sl.pos, 'idle', sl.action, sl.sit, sl.seatY, sl.sub, false);
       }
     }
@@ -400,8 +406,8 @@ export function createOfficeScene({
         const dx = wx - p.x; const dz = wz - p.z; const d = Math.hypot(dx, dz);
         if (d > 0.08) {
           moving = true;
-          const st = Math.min(d, 2.15 * dt);
-          p.x += (dx / d) * st; p.z += (dz / d) * st;
+          const st = Math.min(d, 1.85 * dt);
+          p.x += (dx / d) * st; p.z += (dz / d) * st; a.walkDist += st;
           a.ry += angDiff(a.ry, Math.atan2(dx, dz)) * Math.min(1, dt * 9);
         } else {
           p.x = wx; p.z = wz; a.path.shift();
@@ -412,12 +418,12 @@ export function createOfficeScene({
         a.ry += angDiff(a.ry, a.goal[2]) * Math.min(1, dt * 8);
       }
       a.actor.root.rotation.y = a.ry;
+      if (a.greetLeft > 0) { a.greetLeft = Math.max(0, a.greetLeft - dt); a.greetT += dt; }
       if (a.action === 'pingpong' && !moving) ppCount++;
       if (a.action === 'chat' && !moving && p.x < -3.8 && p.z < -2.3) panCount++;
       if (a.action === 'nap' && !moving) napOn = true;
 
       imM.makeTranslation(p.x, 0.022, p.z); ringIM.setMatrixAt(i, imM);
-      // Tint floor ring by canonical state (instant 3-second readability!)
       ringIM.setColorAt(i, imC.set(STATE_COLORS[a.state] || a.meta.color));
       if (!a.sit || moving) imM.makeTranslation(p.x, 0.019, p.z); else imM.makeScale(0, 0, 0);
       shIM.setMatrixAt(i, imM);
@@ -427,6 +433,7 @@ export function createOfficeScene({
       const showLabel = !hideBg && (camDist < 4.9 || a.id === hoveredId || a.id === selectedId);
       a.actor.updatePose({
         state: a.state, action: a.action, sit: a.sit, moving,
+        walkDist: a.walkDist, worldT: time, greet: Math.min(1, a.greetLeft * 2.5), greetT: a.greetT, ppSide: p.z < 2.97 ? 1 : -1,
         t: time + a.phase, dt, amp, seatY: a.seatY, camDist, showLabel,
         nightBlend, labelSub: a.sub || STATE_LABELS[a.state],
       });
