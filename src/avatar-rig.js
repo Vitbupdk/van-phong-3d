@@ -90,12 +90,12 @@ const root = new T.Group();root.userData.agentId = meta.agent_id;
 const label = createLabelSprite();label.sprite.position.set(0,meta.isDevice ? 1.82 : 1.94,0);root.add(label.sprite);
 if (meta.isDevice) {
 const mk = (geo,mat,y,z = 0) => { const m = new T.Mesh(geo,mat);m.position.set(0,y,z);m.userData.agentId = meta.agent_id;return m;};
-const fm = new T.MeshLambertMaterial({ color: 0x0f172a,toneMapped: false });
-const rm = new T.MeshBasicMaterial({ color: 0x2dd4bf,toneMapped: false });
-const tx = new T.TextureLoader().load(`./${meta.avatarPath}?v=m2c`);tx.colorSpace = T.SRGBColorSpace;
+const fm = new T.MeshLambertMaterial({ color: 0x262b33,toneMapped: false });
+const rm = new T.MeshBasicMaterial({ color: 0x6b8072,toneMapped: false });
+const tx = new T.TextureLoader().load(`./${meta.avatarPath}?v=m2c2`);tx.colorSpace = T.SRGBColorSpace;
 const sm = new T.MeshBasicMaterial({ map: tx,toneMapped: false });
 const phG = new T.Group();phG.position.y = 1.20;phG.rotation.x = -0.18;
-phG.add(mk(new T.BoxGeometry(0.39,0.60,0.038),rm,0),mk(new T.PlaneGeometry(0.32,0.50),sm,0,0.022));
+phG.add(mk(new T.BoxGeometry(0.39,0.60,0.038),fm,0),mk(new T.PlaneGeometry(0.32,0.50),sm,0,0.022));
 const led = mk(new T.TorusGeometry(0.11,0.02,8,16),rm,1.60);led.rotation.x = Math.PI / 2;
 root.add(mk(new T.CylinderGeometry(0.17,0.22,0.08,12),fm,0.80),phG,led);
 queueMicrotask(() => onLoaded?.(meta.agent_id));
@@ -165,8 +165,8 @@ ph.userData.dispose?.();root.remove(ph);root.add(inner);
 rig = { inner,bones,mats,byIdx,expr: info.expr || {},hy,thighLen,by: inner.position.y,th };
 onLoaded?.(meta.agent_id);
 };
-loader.load(`./${glbPath}?v=m2c`,onGltf,undefined,() => {
-if (useLod) loader.load(`./${meta.modelPath}?v=m2c`,onGltf);
+loader.load(`./${glbPath}?v=m2c2`,onGltf,undefined,() => {
+if (useLod) loader.load(`./${meta.modelPath}?v=m2c2`,onGltf);
 });
 let waveOv = false;
 const sb = (name,rx,ry,rz,k) => {
