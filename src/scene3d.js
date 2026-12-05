@@ -121,7 +121,7 @@ const PC_HI = new Set(['Bep']);
 const fsm = createLifeFsm(NEXT_ROSTER.filter((m) => !m.isDevice).map((m) => m.agent_id),{ minHoldSec: 8,maxHoldSec: 15 });
 const actors = NEXT_ROSTER.map((meta,i) => {
 const id = meta.agent_id;
-const home = meta.isDevice ? [4.62,0.44,-0.78] : deskHome(id);
+const home = meta.isDevice ? [4.62,0.44,0.42] : deskHome(id);
 const actor = createAvatarActor(meta,gltfLoader,{
 shadowTex: null,
 useLod: IS_MOBILE || !PC_HI.has(id),

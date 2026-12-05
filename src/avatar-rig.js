@@ -92,7 +92,7 @@ if (meta.isDevice) {
 const mk = (geo,mat,y,z = 0) => { const m = new T.Mesh(geo,mat);m.position.set(0,y,z);m.userData.agentId = meta.agent_id;return m;};
 const fm = new T.MeshLambertMaterial({ color: 0x0f172a,toneMapped: false });
 const rm = new T.MeshBasicMaterial({ color: 0x2dd4bf,toneMapped: false });
-const tx = new T.TextureLoader().load(`./${meta.avatarPath}`);tx.colorSpace = T.SRGBColorSpace;
+const tx = new T.TextureLoader().load(`./${meta.avatarPath}?v=m2b`);tx.colorSpace = T.SRGBColorSpace;
 const sm = new T.MeshBasicMaterial({ map: tx,toneMapped: false });
 const phG = new T.Group();phG.position.y = 1.24;phG.rotation.x = -0.18;
 phG.add(mk(new T.BoxGeometry(0.40,0.62,0.036),rm,0),mk(new T.BoxGeometry(0.35,0.57,0.042),fm,0),mk(new T.PlaneGeometry(0.31,0.48),sm,0,0.023));
@@ -165,8 +165,8 @@ ph.userData.dispose?.();root.remove(ph);root.add(inner);
 rig = { inner,bones,mats,byIdx,expr: info.expr || {},hy,thighLen,by: inner.position.y,th };
 onLoaded?.(meta.agent_id);
 };
-loader.load(`./${glbPath}`,onGltf,undefined,() => {
-if (useLod) loader.load(`./${meta.modelPath}`,onGltf);
+loader.load(`./${glbPath}?v=m2b`,onGltf,undefined,() => {
+if (useLod) loader.load(`./${meta.modelPath}?v=m2b`,onGltf);
 });
 let waveOv = false;
 const sb = (name,rx,ry,rz,k) => {
