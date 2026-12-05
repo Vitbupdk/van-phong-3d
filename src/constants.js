@@ -66,27 +66,24 @@ export const ZONE_LABELS = {
   coffee: 'Quầy pha cà phê',
 };
 
-const a = (agent_id, name, role, roleCode, zone, slug, color, initial, hairStyle, outfit, hair, skin, shirt, pants, extra = {}) => ({
-  agent_id, id: agent_id, name, role, roleCode, zone, slug,
-  modelPath: `assets/models/chars/${slug}.glb`,
-  avatarPath: `assets/avatars/${agent_id}.webp`,
-  color, initial, hairStyle, outfit, hair, skin, shirt, pants, ...extra,
+const a = (agent_id,name,role,roleCode,zone,slug,color,initial,hairStyle,outfit,hair,skin,shirt,pants,extra = {}) => ({
+ agent_id,id: agent_id,name,role,roleCode,zone,slug,
+ modelPath: extra.isDevice ? null : `assets/models/chars/${slug}.glb`,
+ avatarPath: `assets/avatars/${agent_id}.webp`,
+ color,initial,hairStyle,outfit,hair,skin,shirt,pants,...extra,
 });
-
 export const NEXT_ROSTER = [
-  a('Bep', 'Chị Bẹp', 'Điều phối', 'coord', 'coord', 'bep', '#f472b6', 'Bẹ', 'bun', 'cardigan', '#3f1f2b', '#f9dcc8', '#f472b6', '#4b3f72', { earwear: 'earrings', bottom: 'skirt', v2Id: 'muse-main' }),
-  a('U', 'Ú', 'Maker · Dev', 'maker', 'desks', 'u', '#60a5fa', 'Ú', 'crop', 'hoodie', '#222028', '#f4cfb4', '#3b82f6', '#334155', { earwear: 'headphones', v2Id: 'muse-1' }),
-  a('Vit', 'Vịt Búp', 'Maker · Watcher', 'maker', 'desks', 'vit', '#facc15', 'V', 'twin buns', 'polo', '#7a4924', '#fae0cb', '#facc15', '#1e3a8a', { v2Id: 'muse-2' }),
-  a('Bup', 'Búp', 'Maker · UI/3D', 'maker', 'desks', 'bup', '#a78bfa', 'Bú', 'bob', 'striped tee', '#d6b66f', '#f8d8c2', '#a78bfa', '#3f3f46', { v2Id: 'muse-3' }),
-  a('Lumi', 'Lumi', 'Maker · Research', 'maker', 'desks', 'lumi', '#34d399', 'L', 'ponytail', 'jacket', '#1e162c', '#fae0cc', '#10b981', '#374151', { v2Id: 'muse-5' }),
-  a('Aria', 'Aria', 'Maker · Build', 'maker', 'desks', 'aria', '#fb923c', 'A', 'curls', 'tunic', '#182032', '#f2cbb0', '#fb923c', '#7c2d12', { eyewear: 'round', v2Id: 'muse-6' }),
-  a('QA', 'QA', 'QA Độc lập', 'qa', 'qa', 'qa', '#22d3ee', 'QA', 'side-part', 'vest', '#161f36', '#f5d4bc', '#e0f2fe', '#0f766e', { eyewear: 'square', v2Id: 'muse-4' }),
-  a('AntiHome', 'Anti Home', 'Kỹ sư hệ thống', 'eng', 'eng', 'antihome', '#818cf8', 'AH', 'side-part', 'jacket', '#ea7a47', '#f2d3be', '#4f46e5', '#1e293b', { earwear: 'headphones' }),
-  a('AntiWork', 'Anti Work', 'Kỹ sư từ xa', 'remote', 'remote', 'antiwork', '#38bdf8', 'AW', 'crop', 'polo', '#2c3a52', '#f0cdb3', '#0ea5e9', '#1e293b', {}),
-  a('Mate20X', 'Mate 20X', 'Người gác 24/7', 'watchdog', 'server', 'mate20x', '#2dd4bf', 'M2', 'bob', 'hoodie', '#2b5954', '#f8dcc8', '#14b8a6', '#1e293b', {}),
+ a('Bep','Chị Bẹp','Điều phối','coord','coord','bep','#e07ca4','Bẹ','bun','cardigan','#3d2a22','#f8dfd0','#f5f0ea','#d1a0b6',{ eyewear: 'round',bottom: 'skirt',gender: 'F',v2Id: 'muse-main' }),
+ a('U','Ú','Maker · Dev','maker','desks','u','#4c7690','Ú','long','jacket','#48525e','#f8dfd0','#22262c','#27313d',{ bottom: 'skirt',gender: 'F',v2Id: 'muse-1' }),
+ a('Vit','Vịt Búp','Maker · Watcher','maker','desks','vit','#c99c62','V','ponytail','tank','#715949','#f5d6c2','#3d3530','#d8c7ab',{ bottom: 'skirt',gender: 'F',v2Id: 'muse-2' }),
+ a('Bup','Búp','Maker · UI/3D','maker','desks','bup','#f09aa4','Bú','bob','cami','#3f302b','#f8dfd0','#f8f9fb','#e8d4d2',{ bottom: 'skirt',gender: 'F',v2Id: 'muse-3' }),
+ a('Lumi','Lumi','Maker · Research','maker','desks','lumi','#94a3b8','L','hood','hoodie','#40444c','#f8dfd0','#c4c9d2','#343842',{ eyewear: 'round',earwear: 'earbuds',bottom: 'skirt',gender: 'F',v2Id: 'muse-5' }),
+ a('Aria','Aria','Maker · Build','maker','desks','aria','#64748b','A','side-pony','blazer','#202228','#f8dfd0','#e6e8ed','#24262e',{ eyewear: 'round',earwear: 'earrings',bottom: 'skirt',gender: 'F',v2Id: 'muse-6' }),
+ a('QA','QA','QA Độc lập','qa','qa','qa','#d4a04a','QA','wavy','vneck','#7d5636','#f8dfd0','#211e24','#201d22',{ eyewear: 'round',earwear: 'earrings',bottom: 'skirt',gender: 'F',v2Id: 'muse-4' }),
+ a('AntiHome','Anti Home','Kỹ sư hệ thống','eng','eng','antihome','#9f7aea','AH','long','top','#b599e6','#f8dfd0','#232034','#27233d',{ eyewear: 'round',bottom: 'skirt',gender: 'F' }),
+ a('AntiWork','Anti Work','Kỹ sư từ xa','remote','remote','antiwork','#60a5fa','AW','hanfu-bob','hanfu','#2c2a2e','#f8dfd0','#e6f3fb','#add6ef',{ earwear: 'earrings',bottom: 'dress',gender: 'F' }),
+ a('Mate20X','Mate 20X','Thiết bị 24/7','watchdog','server','mate20x','#14b8a6','M2','device','phone','#0f172a','#0f172a','#14b8a6','#1e293b',{ isDevice: true }),
 ];
-
-// Keep alias so legacy callers/imports stay clean during transition
 export const MUSE_ROSTER = NEXT_ROSTER;
 export const ROSTER_BY_ID = Object.fromEntries(NEXT_ROSTER.map((x) => [x.agent_id, x]));
 export const V2_ID_MAP = Object.fromEntries(NEXT_ROSTER.filter((x) => x.v2Id).map((x) => [x.v2Id, x.agent_id]));

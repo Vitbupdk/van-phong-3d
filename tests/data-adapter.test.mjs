@@ -25,9 +25,13 @@ test('constants match the 10-agent NEXT / 8-state / 9-zone contract', () => {
   assert.equal(AGENT_STATES.length, 8);
   assert.equal(ZONE_ORDER.length, 9);
   for (const a of NEXT_ROSTER) {
-    assert.ok(a.name && a.role && a.slug && a.modelPath.endsWith('.glb'), a.agent_id);
+    assert.ok(a.name && a.role && a.slug, a.agent_id);
+    if (a.isDevice) assert.equal(a.modelPath, null, a.agent_id);
+    else { assert.ok(a.modelPath.endsWith('.glb'), a.agent_id); assert.equal(a.gender, 'F', a.agent_id); }
     assert.equal(a.avatarPath, `assets/avatars/${a.agent_id}.webp`);
   }
+  assert.equal(NEXT_ROSTER.filter((a) => !a.isDevice).length, 9, '9 female human characters');
+  assert.equal(NEXT_ROSTER.find((a) => a.agent_id === 'Mate20X').isDevice, true, 'Mate20X is a device icon, not human');
   assert.equal(NEXT_ROSTER.find((a) => a.agent_id === 'QA').zone, 'qa');
   assert.equal(NEXT_ROSTER.find((a) => a.agent_id === 'Bep').zone, 'coord');
   assert.equal(NEXT_ROSTER.find((a) => a.agent_id === 'Mate20X').zone, 'server');

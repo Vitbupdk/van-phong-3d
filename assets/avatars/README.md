@@ -1,17 +1,5 @@
-# Ảnh chân dung Muse (`assets/avatars/`)
+# Ảnh đại diện đội NEXT (`assets/avatars/`)
 
-Đợt 1 chưa có ảnh thật: UI dùng chân dung SVG sinh tại chỗ (`createCanvasPortraitDataUrl`) nên
-**không có request mạng và không có lỗi 404**.
-
-## Thêm ảnh (Đợt 2)
-
-1. Đặt file WebP vuông (khuyến nghị 256×256, ≤ 20 KB) theo tên `agent_id`:
-   `muse-main.webp`, `muse-1.webp` … `muse-6.webp`.
-2. Khai báo trong `manifest.json` — chỉ ảnh có khai báo mới được tải:
-
-```json
-{ "avatars": { "muse-main": "assets/avatars/muse-main.webp" } }
-```
-
-`resolveAvatarSrc(agentId, manifest)` chỉ chấp nhận đường dẫn `assets/avatars/*.webp|png|jpg`;
-mọi giá trị khác sẽ quay về chân dung SVG.
+- **9 nhân vật nữ (16–22 tuổi):** `Bep.webp`, `U.webp`, `Vit.webp`, `Bup.webp`, `Lumi.webp`, `Aria.webp`, `QA.webp`, `AntiHome.webp`, `AntiWork.webp` (`256×256` WebP, `6.1–14.9 KB`) — cắt khung vuông cân mặt và nén trực tiếp từ **avatar gốc do Operator cung cấp**, **không sửa nội dung/màu sắc ảnh**.
+- **`Mate20X.webp`** (`256×256` WebP, `4.9 KB`) — biểu tượng điện thoại `24/7` (SVG tự dựng, **không phải nhân vật**).
+- Khai báo trong `manifest.json`; `resolveAvatarSrc(agentId, manifest)` chỉ chấp nhận đường dẫn `assets/avatars/*.webp|png|jpg`.
