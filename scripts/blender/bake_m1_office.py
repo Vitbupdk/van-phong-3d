@@ -1,14 +1,14 @@
 """
-Blender 3.6 LTS headless builder & Cycles lightmap baker for van-phong-3d (M1 Full Vibrant Office).
+Blender 3.6 LTS headless builder & Cycles lightmap baker for van-phong-3d (M2c Modern Neutral Office).
 Builds ALL 9 canonical zones (D3 §4) + ALL §3b life zones (pantry, ping-pong, sofa/game/chess,
 fitness yoga/bike/dumbbells, nap daybed, teak balcony w/ flower boxes) inside 12.4m x 8.8m slab.
 
-Outputs (post-processed into Meshopt GLB + WebP by optimize-m1.mjs):
+Outputs (post-processed into Meshopt GLB + WebP by optimize-m1-room.mjs):
   - room_baked.glb   (single merged static primitive = 1 draw call!)
-  - bake_day.png     (Cycles warm golden sunlit day + OIDN, Filmic Medium High Contrast)
-  - bake_night.png   (Cycles cozy warm fairy lights + 5 colorful pendant pools + cyan bounce + OIDN)
+  - bake_day.png     (Cycles soft neutral-warm daylight + OIDN, Filmic Medium High Contrast)
+  - bake_night.png   (Cycles warm 2900K desk lamps + calm architectural pendants + OIDN)
 
-CLI: blender --background --python bake_m1_office.py -- <OUT_DIR> <TEX_DIR> [RES=1536] [SAMPLES=30]
+CLI: blender --background --python bake_m1_office.py -- <OUT_DIR> <TEX_DIR> [RES=1536] [SAMPLES=26] [MODE=both|night]
 """
 import math
 import os
@@ -21,7 +21,8 @@ argv = sys.argv
 OUT_DIR = argv[argv.index('--') + 1] if '--' in argv else os.path.abspath('tmp/m1_out')
 TEX_DIR = argv[argv.index('--') + 2] if ('--' in argv and len(argv) > argv.index('--') + 2) else ''
 BAKE_RES = int(argv[argv.index('--') + 3]) if ('--' in argv and len(argv) > argv.index('--') + 3) else 1536
-SAMPLES = int(argv[argv.index('--') + 4]) if ('--' in argv and len(argv) > argv.index('--') + 4) else 30
+SAMPLES = int(argv[argv.index('--') + 4]) if ('--' in argv and len(argv) > argv.index('--') + 4) else 26
+BAKE_MODE = argv[argv.index('--') + 5] if ('--' in argv and len(argv) > argv.index('--') + 5) else 'both'
 os.makedirs(OUT_DIR, exist_ok=True)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -192,95 +193,64 @@ def make_uv_img_mat(name, w, h, fn, roughness=0.78, ao_fac=0.30):
     mats[full] = m
     return m
 
-# ==================== PROCEDURAL ART, PATTERNED RUGS, CHESS & PING-PONG ====================
-def rug_fn(bg_hex, pat_hex, rim_hex, kind='chevron'):
+# ==================== MODERN MINIMAL ART, CALM WOVEN RUGS, CHESS & PING-PONG (M2c) ====================
+def rug_fn(bg_hex, pat_hex, rim_hex, kind='woven'):
     bg, pt, rm = hex_rgb(bg_hex), hex_rgb(pat_hex), hex_rgb(rim_hex)
     def f(u, v):
         d = min(u, 1 - u, v, 1 - v)
-        if d < 0.045: return rm
-        if 0.062 < d < 0.080: return pt
-        if kind == 'diamond':
-            gx = abs(((u * 6.0) % 1.0) - 0.5)
-            gy = abs(((v * 4.0) % 1.0) - 0.5)
-            return pt if abs(gx + gy - 0.36) < 0.065 else bg
-        if kind == 'chevron':
-            z = abs(((u * 8.0) % 1.0) - 0.5)
-            return pt if ((v * 6.0 + z * 1.1) % 1.0) < 0.24 else bg
-        if kind == 'check':
-            return pt if (int(u * 8) + int(v * 6)) % 2 == 0 else bg
-        if kind == 'stripe':
-            return pt if ((u * 10.0) % 1.0) < 0.28 else bg
-        if kind == 'grid':
-            return pt if ((u * 8.0) % 1.0) < 0.09 or ((v * 8.0) % 1.0) < 0.09 else bg
-        if kind == 'geo':
-            if (u - 0.32)**2 + (v - 0.52)**2 < 0.055: return pt
-            if abs(u - 0.68) < 0.14 and abs(v - 0.48) < 0.22: return rm
-            return pt if ((v * 7.0) % 1.0) < 0.14 else bg
+        if d < 0.032: return rm
+        if 0.048 < d < 0.060: return pt
+        # Subtle calm heathered linen micro-weave (no busy zig-zags or loud patterns!)
+        wv = (math.sin(u * 140.0) * math.cos(v * 110.0) + math.sin((u + v) * 90.0)) * 0.5
+        if kind == 'band' and (0.14 < v < 0.165 or 0.835 < v < 0.86):
+            return pt
+        if wv > 0.58:
+            return (int(bg[0]*0.94+pt[0]*0.06), int(bg[1]*0.94+pt[1]*0.06), int(bg[2]*0.94+pt[2]*0.06))
+        if wv < -0.58:
+            return (int(bg[0]*0.96+rm[0]*0.04), int(bg[1]*0.96+rm[1]*0.04), int(bg[2]*0.96+rm[2]*0.04))
         return bg
     return f
 
 def art_fn(kind):
-    if kind == 'bauhaus':
-        c_bg, c_r, c_y, c_t, c_d = hex_rgb('#fff3e0'), hex_rgb('#e76f51'), hex_rgb('#f4b942'), hex_rgb('#2a9d8f'), hex_rgb('#264653')
+    # Restrained Scandinavian gallery prints (warm off-white + charcoal + single muted sage accent)
+    if kind == 'arch':
+        c_bg, c_st, c_sg, c_dk = hex_rgb('#eae7e0'), hex_rgb('#c5c0b6'), hex_rgb('#768a7b'), hex_rgb('#3a3d42')
         def f(u, v):
-            if v < 0.55 and (u - 0.5)**2 + (v - 0.18)**2 < 0.14: return c_r
-            if (u - 0.68)**2 + (v - 0.72)**2 < 0.045: return c_y
-            if 0.15 < u < 0.48 and 0.45 < v < 0.85: return c_t
-            if 0.18 < u < 0.82 and 0.12 < v < 0.19: return c_d
+            if 0.24 < u < 0.76 and 0.14 < v < 0.56: return c_st
+            if v >= 0.56 and (u - 0.50)**2 + ((v - 0.56) * 0.92)**2 < 0.26**2: return c_st
+            if (u - 0.58)**2 + (v - 0.34)**2 < 0.022: return c_sg
+            if 0.20 < u < 0.80 and abs(v - 0.14) < 0.014: return c_dk
             return c_bg
         return f
     if kind == 'botanical':
-        c_bg, c_g, c_l, c_p = hex_rgb('#fefae0'), hex_rgb('#2d6a4f'), hex_rgb('#52b788'), hex_rgb('#f4a261')
+        c_bg, c_g, c_l = hex_rgb('#eceae4'), hex_rgb('#687d6e'), hex_rgb('#8fa394')
         def f(u, v):
-            if (u - 0.52)**2 * 1.4 + (v - 0.54)**2 < 0.11:
-                if abs(u - 0.52) < 0.018: return c_bg
-                return c_g if math.sin((v * 18) - abs(u - 0.52) * 16) > -0.2 else c_bg
-            if (u - 0.30)**2 + (v - 0.28)**2 < 0.04: return c_p
-            if (u - 0.72)**2 + (v - 0.32)**2 < 0.025: return c_l
+            if (u - 0.50)**2 * 1.6 + (v - 0.52)**2 < 0.095:
+                if abs(u - 0.50) < 0.015: return c_bg
+                return c_g if math.sin((v * 16) - abs(u - 0.50) * 14) > -0.15 else c_bg
+            if (u - 0.495)**2 < 0.00018 and 0.15 < v < 0.54: return c_l
             return c_bg
         return f
-    if kind == 'sunset':
-        def f(u, v):
-            if v < 0.34: return hex_rgb('#1d6f8a') if int(v * 28) % 2 == 0 else hex_rgb('#2a9d8f')
-            if (u - 0.5)**2 + (v - 0.48)**2 < 0.052: return hex_rgb('#ffd166')
-            if v < 0.56: return hex_rgb('#f4845f')
-            if v < 0.78: return hex_rgb('#f7b267')
-            return hex_rgb('#ff6b8b')
-        return f
-    if kind == 'pop':
-        def f(u, v):
-            if (u - 0.35)**2 + (v - 0.62)**2 < 0.06: return hex_rgb('#ff595e')
-            if (u - 0.66)**2 + (v - 0.40)**2 < 0.07: return hex_rgb('#1982c4')
-            if (u - 0.50)**2 + (v - 0.24)**2 < 0.03: return hex_rgb('#ffca3a')
-            return hex_rgb('#e8f8f5')
-        return f
-    if kind == 'moon':
-        def f(u, v):
-            if (u - 0.52)**2 + (v - 0.66)**2 < 0.055 and (u - 0.60)**2 + (v - 0.70)**2 > 0.042:
-                return hex_rgb('#ffe066')
-            if v < 0.30 + 0.08 * math.sin(u * 8): return hex_rgb('#6d597a')
-            if v < 0.42 + 0.06 * math.cos(u * 6): return hex_rgb('#b56576')
-            return hex_rgb('#355070')
-        return f
-    # coffee poster
+    # Minimal calm monochrome horizon
+    c_bg, c_up, c_lo, c_ln = hex_rgb('#eae8e2'), hex_rgb('#d7d4cc'), hex_rgb('#b8b5ad'), hex_rgb('#4a4e54')
     def f(u, v):
-        if 0.25 < u < 0.75 and 0.20 < v < 0.52: return hex_rgb('#e63946')
-        if 0.22 < u < 0.78 and 0.14 < v < 0.21: return hex_rgb('#f1faee')
-        if 0.36 < u < 0.64 and 0.58 < v < 0.80 and abs(math.sin(u * 35 + v * 12)) > 0.72: return hex_rgb('#a8dadc')
-        return hex_rgb('#fdf0d5')
+        if abs(v - 0.38) < 0.012 and 0.12 < u < 0.88: return c_ln
+        if (u - 0.62)**2 + (v - 0.64)**2 < 0.018: return c_bg
+        return c_lo if v < 0.38 else c_up
     return f
 
 def chess_fn(u, v):
-    if min(u, 1 - u, v, 1 - v) < 0.08: return hex_rgb('#5c3d28')
+    if min(u, 1 - u, v, 1 - v) < 0.08: return hex_rgb('#3f3d3a')
     cu = int(((u - 0.08) / 0.84) * 8)
     cv = int(((v - 0.08) / 0.84) * 8)
-    return hex_rgb('#fff3dc') if (cu + cv) % 2 == 0 else hex_rgb('#4a3222')
+    return hex_rgb('#ece9e2') if (cu + cv) % 2 == 0 else hex_rgb('#44474c')
 
 def pingpong_fn(u, v):
-    if min(u, 1 - u) < 0.035 or min(v, 1 - v) < 0.024: return hex_rgb('#ffffff')
-    if abs(u - 0.5) < 0.014: return hex_rgb('#f8fafc')
-    if abs(v - 0.5) < 0.012: return hex_rgb('#bae6fd')
-    return hex_rgb('#1d6fe2')
+    # Matte architectural slate-sage tabletop (single room accent, restrained saturation!)
+    if min(u, 1 - u) < 0.032 or min(v, 1 - v) < 0.022: return hex_rgb('#e8e6e0')
+    if abs(u - 0.5) < 0.012: return hex_rgb('#dcdad4')
+    if abs(v - 0.5) < 0.010: return hex_rgb('#9fb0a4')
+    return hex_rgb('#586a61')
 
 # ==================== GEOMETRY HELPERS ====================
 static_objs = []
@@ -345,75 +315,86 @@ def add_ico(name, x, y, z, r, mat, sx=1.0, sy=1.0, sz=1.0, subdiv=1, blocker=Fal
         static_objs.append(o)
     return o
 
-# ==================== VIBRANT WARM MATERIAL PALETTE ====================
+# ==================== MODERN NEUTRAL ARCHITECTURAL PALETTE (M2c: sat ~18-28%, single sage accent) ====================
 tex_parq = os.path.join(TEX_DIR, 'herringbone_parquet_Diffuse.jpg') if TEX_DIR else ''
-tex_oak  = os.path.join(TEX_DIR, 'oak_veneer_01_diff_1k.jpg') if TEX_DIR else ''
+tex_oak  = os.path.join(TEX_DIR, 'oak_veneer_01_Diffuse.jpg') if TEX_DIR else ''
 
-m_floor   = make_mat('floor',   '#f0d3a2', roughness=0.58, wood_tex=tex_parq, wood_scale=(0.55, 0.55), wood_sat=0.88, wood_val=1.52, ao_dist=0.72, ao_fac=0.40)
-m_teak    = make_mat('teak',    '#c98c54', roughness=0.64, wood_tex=tex_oak, wood_scale=(1.1, 0.7), wood_sat=0.95, wood_val=1.18, ao_dist=0.45, ao_fac=0.38)
-m_plinth  = make_mat('plinth',  '#3f2e22', roughness=0.72, ao_fac=0.30)
-m_wall    = make_mat('wall',    '#fff6e7', roughness=0.84, ao_dist=0.85, ao_fac=0.36)
-m_wall_tr = make_mat('wall_tr', '#e6cdb0', roughness=0.68, ao_fac=0.32)
-m_oak     = make_mat('oak',     '#dfb47f', roughness=0.56, wood_tex=tex_oak, wood_scale=(0.8, 0.8), wood_sat=0.90, wood_val=1.32, ao_dist=0.45, ao_fac=0.34)
-m_oak_dk  = make_mat('oak_dk',  '#9e6b3f', roughness=0.60, ao_fac=0.36)
-m_walnut  = make_mat('walnut',  '#5b3d28', roughness=0.56, ao_fac=0.36)
-m_slat    = make_mat('slat',    '#e4bc88', roughness=0.58, ao_fac=0.38)
-m_cream   = make_mat('cream',   '#fffaf0', roughness=0.68, ao_fac=0.28)
-m_brass   = make_mat('brass',   '#e8b954', roughness=0.32, metallic=0.8, ao_fac=0.24)
-m_metal   = make_mat('metal',   '#323b4c', roughness=0.38, metallic=0.65, ao_fac=0.30)
-m_silver  = make_mat('silver',  '#dce3ec', roughness=0.34, metallic=0.7, ao_fac=0.24)
-m_white   = make_mat('white',   '#ffffff', roughness=0.52, ao_fac=0.20)
-m_mat_dk  = make_mat('deskmat', '#293548', roughness=0.82, ao_fac=0.28)
-m_mon_bk  = make_mat('mon_bk',  '#1f2937', roughness=0.42, ao_fac=0.28)
-m_bep_fl  = make_mat('bep_fl',  '#f06595', roughness=0.58, ao_fac=0.36)
-m_bep_tp  = make_mat('bep_tp',  '#fff4f7', roughness=0.42, ao_fac=0.22)
-m_curt_a  = make_mat('curt_a',  '#e76f51', roughness=0.86, ao_fac=0.36)
-m_curt_b  = make_mat('curt_b',  '#f4a261', roughness=0.84, ao_fac=0.32)
-m_espresso= make_mat('espr',    '#e63946', roughness=0.34, metallic=0.25, ao_fac=0.30)
-m_jug     = make_mat('jug',     '#5ce1e6', roughness=0.24, ao_fac=0.18, emit_day=0.05, emit_night=0.35, emit_col='#67e8f9')
-m_terra   = make_mat('terra',   '#d96b43', roughness=0.76, ao_fac=0.36)
-m_pot_tl  = make_mat('pot_tl',  '#2a9d8f', roughness=0.55, ao_fac=0.32)
-m_pot_yl  = make_mat('pot_yl',  '#f4c430', roughness=0.55, ao_fac=0.32)
-m_pot_pk  = make_mat('pot_pk',  '#f48fb1', roughness=0.55, ao_fac=0.32)
-m_soil    = make_mat('soil',    '#4b3626', roughness=0.92, ao_fac=0.40)
-m_leaf    = make_mat('leaf',    '#2d9a5b', roughness=0.68, ao_fac=0.32)
-m_wicker  = make_mat('wicker',  '#d4a259', roughness=0.85, ao_fac=0.38)
-m_sofa    = make_mat('sofa',    '#e06d53', roughness=0.84, ao_fac=0.40)
-m_bed     = make_mat('bed',     '#a78bfa', roughness=0.86, ao_fac=0.38)
-m_blanket = make_mat('blanket', '#f6c445', roughness=0.88, ao_fac=0.34)
-m_srv     = make_mat('srv',     '#1e2438', roughness=0.42, ao_fac=0.38)
-m_yoga_c  = make_mat('yoga_c',  '#ff6b8b', roughness=0.82, ao_fac=0.28)
-m_yoga_m  = make_mat('yoga_m',  '#2ec4b6', roughness=0.82, ao_fac=0.28)
-m_bulb    = make_mat('bulb',    '#fff3cf', roughness=0.25, ao_fac=0.0, emit_day=1.4, emit_night=14.0, emit_col='#ffcf70')
-m_fairy   = make_mat('fairy',   '#ffe599', roughness=0.20, ao_fac=0.0, emit_day=2.2, emit_night=16.0, emit_col='#ffd166')
-m_cork    = make_mat('cork',    '#d49a62', roughness=0.88, ao_fac=0.30)
-m_pp_net  = make_mat('pp_net',  '#f1f5f9', roughness=0.72, ao_fac=0.20)
-m_pad_r   = make_mat('pad_r',   '#ef4444', roughness=0.55, ao_fac=0.20)
-m_pad_b   = make_mat('pad_b',   '#1e3a8a', roughness=0.55, ao_fac=0.20)
-m_cushion = make_mat('cushion', '#ffc8a2', roughness=0.86, ao_fac=0.34)
+# Light desaturated Nordic pale oak floor + warm off-white/greige plaster walls (value-balanced so characters pop!)
+m_floor   = make_mat('floor',   '#d5cfc4', roughness=0.62, wood_tex=tex_parq, wood_scale=(0.55, 0.55), wood_sat=0.28, wood_val=1.52, ao_dist=0.78, ao_fac=0.44)
+m_teak    = make_mat('teak',    '#b8b0a2', roughness=0.68, wood_tex=tex_oak, wood_scale=(1.1, 0.7), wood_sat=0.30, wood_val=1.18, ao_dist=0.45, ao_fac=0.40)
+m_plinth  = make_mat('plinth',  '#2a2d32', roughness=0.74, ao_fac=0.30)
+m_wall    = make_mat('wall',    '#e4e1da', roughness=0.88, ao_dist=0.88, ao_fac=0.38)
+m_wall_tr = make_mat('wall_tr', '#c7c3ba', roughness=0.72, ao_fac=0.32)
+m_oak     = make_mat('oak',     '#cfc7b9', roughness=0.60, wood_tex=tex_oak, wood_scale=(0.8, 0.8), wood_sat=0.30, wood_val=1.34, ao_dist=0.46, ao_fac=0.34)
+m_oak_dk  = make_mat('oak_dk',  '#7c766d', roughness=0.64, ao_fac=0.38)
+m_walnut  = make_mat('walnut',  '#3a3937', roughness=0.60, ao_fac=0.36)
+m_slat    = make_mat('slat',    '#c4bcb0', roughness=0.62, ao_fac=0.40)
+m_cream   = make_mat('cream',   '#e8e5de', roughness=0.72, ao_fac=0.28)
+m_brass   = make_mat('brass',   '#a89f90', roughness=0.38, metallic=0.65, ao_fac=0.24)
+m_metal   = make_mat('metal',   '#2e3237', roughness=0.42, metallic=0.55, ao_fac=0.32)
+m_silver  = make_mat('silver',  '#bfc3c7', roughness=0.38, metallic=0.60, ao_fac=0.24)
+m_white   = make_mat('white',   '#f0efe9', roughness=0.58, ao_fac=0.22)
+m_mat_dk  = make_mat('deskmat', '#34383e', roughness=0.86, ao_fac=0.28)
+m_mon_bk  = make_mat('mon_bk',  '#22252a', roughness=0.44, ao_fac=0.28)
+# Bẹp coordinator desk: calm fluted warm stone-grey + pale matte off-white top (no hot pink!)
+m_bep_fl  = make_mat('bep_fl',  '#82807a', roughness=0.68, ao_fac=0.40)
+m_bep_tp  = make_mat('bep_tp',  '#eae7e0', roughness=0.48, ao_fac=0.22)
+# Soft warm-linen sheer curtains (no bright terracotta-orange!)
+m_curt_a  = make_mat('curt_a',  '#dcd9d1', roughness=0.88, ao_fac=0.34)
+m_curt_b  = make_mat('curt_b',  '#d1cdc4', roughness=0.88, ao_fac=0.32)
+m_espresso= make_mat('espr',    '#2e3238', roughness=0.36, metallic=0.30, ao_fac=0.32)
+m_jug     = make_mat('jug',     '#cad4d6', roughness=0.28, ao_fac=0.18, emit_day=0.0, emit_night=0.08, emit_col='#d8e2e6')
+# Unified matte stoneware ceramic planters (ivory, warm stone, charcoal, muted sage)
+m_terra   = make_mat('terra',   '#969188', roughness=0.80, ao_fac=0.36)
+m_pot_tl  = make_mat('pot_tl',  '#708276', roughness=0.76, ao_fac=0.34)  # single sage accent
+m_pot_yl  = make_mat('pot_yl',  '#d8d5ce', roughness=0.78, ao_fac=0.32)  # matte warm ivory
+m_pot_pk  = make_mat('pot_pk',  '#626569', roughness=0.78, ao_fac=0.34)  # matte slate grey
+m_soil    = make_mat('soil',    '#46413b', roughness=0.94, ao_fac=0.42)
+m_leaf    = make_mat('leaf',    '#5f7465', roughness=0.72, ao_fac=0.34)  # calm olive-sage green
+m_sage    = make_mat('sage',    '#6f8476', roughness=0.82, ao_fac=0.34)  # single shared accent color
+m_sage_lt = make_mat('sage_lt', '#8ea194', roughness=0.84, ao_fac=0.32)
+m_wicker  = make_mat('wicker',  '#b6aea0', roughness=0.86, ao_fac=0.38)
+# Calm modern warm stone-grey linen sofa & daybed (no loud orange sofa or purple/yellow bed!)
+m_sofa    = make_mat('sofa',    '#8a8881', roughness=0.88, ao_fac=0.42)
+m_bed     = make_mat('bed',     '#9f9c95', roughness=0.88, ao_fac=0.38)
+m_blanket = make_mat('blanket', '#585c61', roughness=0.90, ao_fac=0.36)
+m_srv     = make_mat('srv',     '#262a30', roughness=0.46, ao_fac=0.38)
+m_yoga_c  = make_mat('yoga_c',  '#6f8476', roughness=0.86, ao_fac=0.30)  # muted sage yoga mat
+m_yoga_m  = make_mat('yoga_m',  '#97958d', roughness=0.86, ao_fac=0.30)  # warm stone rolled mat
+m_bulb    = make_mat('bulb',    '#f6efe0', roughness=0.28, ao_fac=0.0, emit_day=0.45, emit_night=11.0, emit_col='#ffd191')
+m_lamp_gl = make_mat('lamp_gl', '#fff1d6', roughness=0.25, ao_fac=0.0, emit_day=0.0, emit_night=14.0, emit_col='#ffc778')
+m_cork    = make_mat('cork',    '#bdb6aa', roughness=0.90, ao_fac=0.30)
+m_pp_net  = make_mat('pp_net',  '#e6e4de', roughness=0.76, ao_fac=0.20)
+m_pad_r   = make_mat('pad_r',   '#3d4147', roughness=0.60, ao_fac=0.22)
+m_pad_b   = make_mat('pad_b',   '#6a7f71', roughness=0.60, ao_fac=0.22)
+m_cushion = make_mat('cushion', '#cfc9be', roughness=0.88, ao_fac=0.34)
+m_chair_dk= make_mat('chair_dk','#3c4045', roughness=0.76, ao_fac=0.38)
+m_chair_md= make_mat('chair_md','#595d62', roughness=0.76, ao_fac=0.36)
+m_rail_dk = make_mat('rail_dk', '#32363b', roughness=0.62, ao_fac=0.36)
 
-# Unique vibrant chair & accent materials per Agent!
+# Unified modern neutral chair/desk materials (replaces old rainbow chairs!)
 AGENT_COLS = {
-    'Bep': '#ec4899', 'U': '#3b82f6', 'Vit': '#f59e0b', 'Bup': '#8b5cf6', 'Lumi': '#10b981',
-    'Aria': '#f97316', 'QA': '#06b6d4', 'AntiHome': '#6366f1', 'AntiWork': '#0ea5e9', 'Mate20X': '#14b8a6',
+    'Bep': '#45494e', 'U': '#4b4f54', 'Vit': '#595d62', 'Bup': '#4b4f54', 'Lumi': '#595d62',
+    'Aria': '#4b4f54', 'QA': '#45494e', 'AntiHome': '#3b3f44', 'AntiWork': '#595d62', 'Mate20X': '#6b8072',
 }
-m_agent = {k: make_mat(f'ag_{k}', c, roughness=0.66, ao_fac=0.34) for k, c in AGENT_COLS.items()}
+m_agent = {k: make_mat(f'ag_{k}', c, roughness=0.74, ao_fac=0.36) for k, c in AGENT_COLS.items()}
 
-BOOK_HEX = ['#ef476f', '#ffd166', '#06d6a0', '#118ab2', '#8338ec', '#fb5607', '#ff7aa2', '#3a86ff', '#2ec4b6', '#f4a261']
-m_books = [make_mat(f'bk_{i}', c, roughness=0.72, ao_fac=0.30) for i, c in enumerate(BOOK_HEX)]
-FLOW_HEX = ['#ff5c8a', '#ffd166', '#ff7b54', '#c77dff', '#ff99c8', '#ffffff']
-m_flowers = [make_mat(f'fl_{i}', c, roughness=0.62, ao_fac=0.22) for i, c in enumerate(FLOW_HEX)]
+# Calm curated editorial book spines (ivory, warm greige, charcoal, slate, subtle sage — zero rainbow!)
+BOOK_HEX = ['#e2dfd7', '#c2bcb2', '#45494e', '#767a7e', '#6f8476', '#d4d0c7', '#585c60', '#a6a197']
+m_books = [make_mat(f'bk_{i}', c, roughness=0.78, ao_fac=0.32) for i, c in enumerate(BOOK_HEX)]
+FLOW_HEX = ['#eceae4', '#dcd9d0', '#cfd6d0', '#e6e3db', '#c8cfc9', '#f0eee8']
+m_flowers = [make_mat(f'fl_{i}', c, roughness=0.70, ao_fac=0.22) for i, c in enumerate(FLOW_HEX)]
 
-# Patterned procedural rugs (UVArt)
-m_rug_coord  = make_uv_img_mat('rug_coord',  192, 144, rug_fn('#ffd6e4', '#f472b6', '#fff5f8', 'diamond'), 0.90)
-m_rug_makers = make_uv_img_mat('rug_makers', 224, 160, rug_fn('#d2f4ee', '#38b2ac', '#fffdf8', 'chevron'), 0.90)
-m_rug_pantry = make_uv_img_mat('rug_pantry', 160, 144, rug_fn('#fde6d2', '#f4a261', '#fff8f0', 'check'),   0.82)
-m_rug_qa     = make_uv_img_mat('rug_qa',     160, 160, rug_fn('#cffafe', '#22d3ee', '#f0fdfa', 'stripe'),  0.88)
-m_rug_eng    = make_uv_img_mat('rug_eng',    144, 144, rug_fn('#e0e7ff', '#818cf8', '#f5f7ff', 'grid'),    0.88)
-m_rug_server = make_uv_img_mat('rug_server', 144, 160, rug_fn('#ccfbf1', '#14b8a6', '#f0fdfa', 'stripe'),  0.86)
-m_rug_sofa   = make_uv_img_mat('rug_sofa',   192, 160, rug_fn('#fef0c7', '#f59e0b', '#e76f51', 'geo'),     0.90)
-m_chess      = make_uv_img_mat('chess',      128, 128, chess_fn, 0.45, ao_fac=0.18)
-m_pingpong   = make_uv_img_mat('pingpong',   192, 256, pingpong_fn, 0.42, ao_fac=0.22)
+# Calm monochrome/heathered woven rugs (no loud zig-zag/rainbow patterns!)
+m_rug_coord  = make_uv_img_mat('rug_coord',  128, 96, rug_fn('#cbc6bc', '#b0aba1', '#d8d4cb', 'woven'), 0.92)
+m_rug_makers = make_uv_img_mat('rug_makers', 144, 108, rug_fn('#c6c3bb', '#aaa79f', '#d5d2ca', 'band'), 0.92)
+m_rug_pantry = make_uv_img_mat('rug_pantry', 112, 96, rug_fn('#cfc9be', '#b5afa4', '#dcd7ce', 'woven'), 0.88)
+m_rug_qa     = make_uv_img_mat('rug_qa',     112, 112, rug_fn('#c4c9c5', '#9fa9a2', '#d3d7d4', 'woven'), 0.90)
+m_rug_eng    = make_uv_img_mat('rug_eng',    112, 112, rug_fn('#b7b9bc', '#989ba0', '#c8cacd', 'band'), 0.90)
+m_rug_server = make_uv_img_mat('rug_server', 112, 112, rug_fn('#bfc4c1', '#9aa49e', '#ced3d0', 'woven'), 0.88)
+m_rug_sofa   = make_uv_img_mat('rug_sofa',   128, 108, rug_fn('#c2beb5', '#a39f96', '#d2cec6', 'band'), 0.92)
+m_chess      = make_uv_img_mat('chess',      128, 128, chess_fn, 0.50, ao_fac=0.18)
+m_pingpong   = make_uv_img_mat('pingpong',   192, 256, pingpong_fn, 0.52, ao_fac=0.24)
 
 # ==================== 1. ARCHITECTURAL SHELL (12.4m x 8.8m) ====================
 W, D, H = 12.4, 8.8, 3.26
@@ -455,65 +436,40 @@ for side, zstart in [('L', wz0 - 0.38), ('R', wz1 + 0.04)]:
         add_cyl(f'curt_{side}_{p}', -W * 0.5 + 0.09 + (p % 2) * 0.028, 1.56, pz, 0.052, 0.044, 2.66, m_curt_a if p % 2 == 0 else m_curt_b, segs=8)
     add_box(f'curt_tie_{side}', -W * 0.5 + 0.11, 1.15, zstart + 0.14, 0.11, 0.06, 0.36, m_brass, bevel=0.01)
 
-# Mini blooming flower pots along the sunny windowsill!
-for i in range(5):
-    fz = wz0 + 0.42 + i * 0.78
-    pm = [m_terra, m_pot_tl, m_pot_yl, m_pot_pk, m_terra][i]
-    add_cyl(f'wpot_{i}', -W * 0.5 + 0.08, wy0 + 0.09, fz, 0.045, 0.058, 0.11, pm, segs=8)
-    add_ico(f'wfl_{i}',  -W * 0.5 + 0.08, wy0 + 0.17, fz, 0.062, m_leaf, sy=0.75, subdiv=1)
-    add_ico(f'wbl_{i}',  -W * 0.5 + 0.09, wy0 + 0.21, fz, 0.036, m_flowers[i], sy=0.7, subdiv=1)
+# Curated minimal stoneware mini planters on windowsill (2 calm accents, reduced clutter!)
+for i, fz in enumerate([wz0 + 0.85, wz1 - 0.85]):
+    add_cyl(f'wpot_{i}', -W * 0.5 + 0.08, wy0 + 0.085, fz, 0.044, 0.056, 0.10, m_pot_yl if i == 0 else m_pot_pk, segs=8)
+    add_ico(f'wfl_{i}',  -W * 0.5 + 0.08, wy0 + 0.165, fz, 0.058, m_leaf, sy=0.78, subdiv=1)
 
-# Honey-oak vertical slat wall behind Makers (x: -2.65 .. +2.95)
+# Calm acoustic pale-oak vertical slat wall behind Makers (clean architectural backdrop!)
 for i in range(29):
     sx = -2.62 + i * 0.196
-    add_box(f'slat_{i}', sx, 1.58, -D * 0.5 + 0.025, 0.078, 2.86, 0.044, m_slat if i % 2 == 0 else m_oak, bevel=0.005)
+    add_box(f'slat_{i}', sx, 1.58, -D * 0.5 + 0.025, 0.072, 2.86, 0.036, m_slat, bevel=0.004)
 
-# Overhead warm oak timber rafters + draped fairy string lights!
-add_box('beam_back', 0.0, 3.12, -D * 0.5 + 0.65, W - 0.25, 0.11, 0.12, m_oak_dk, bevel=0.008)
-add_box('beam_left', -W * 0.5 + 0.65, 3.12, -1.25, 0.12, 0.11, 6.2, m_oak_dk, bevel=0.008)
+# Sleek overhead architectural beams (removed party fairy string lights for clean modern look!)
+add_box('beam_back', 0.0, 3.12, -D * 0.5 + 0.65, W - 0.25, 0.10, 0.11, m_metal, bevel=0.006)
+add_box('beam_left', -W * 0.5 + 0.65, 3.12, -1.25, 0.11, 0.10, 6.2, m_metal, bevel=0.006)
 for bx in [-4.5, -1.65, 0.95, 3.35]:
-    add_box(f'beam_c_{bx}', bx, 3.12, -D * 0.5 + 0.34, 0.09, 0.09, 0.72, m_oak_dk, bevel=0.006)
-# Warm glowing fairy bulbs draped in gentle festoon curves along back beam!
-for i in range(17):
-    u = i / 16.0
-    fx = -5.6 + u * 11.2
-    sag = abs(math.sin(u * math.pi * 4.0)) * 0.22
-    add_ico(f'fairy_b_{i}', fx, 3.04 - sag, -D * 0.5 + 0.66, 0.036, m_fairy, subdiv=1)
-for i in range(9):
-    u = i / 8.0
-    fz = -3.8 + u * 5.2
-    sag = abs(math.sin(u * math.pi * 2.0)) * 0.18
-    add_ico(f'fairy_l_{i}', -W * 0.5 + 0.66, 3.04 - sag, fz, 0.036, m_fairy, subdiv=1)
+    add_box(f'beam_c_{bx}', bx, 3.12, -D * 0.5 + 0.34, 0.08, 0.08, 0.72, m_metal, bevel=0.005)
 
-# Floating colorful top shelf above Makers (left of brand sign)
-add_box('top_sh_l', -1.85, 2.46, -D * 0.5 + 0.16, 1.48, 0.045, 0.26, m_oak_dk, bevel=0.006)
-for i in range(6):
-    add_box(f'tsb_{i}', -2.42 + i * 0.068, 2.58, -D * 0.5 + 0.16, 0.048, 0.18 + (i % 3) * 0.03, 0.17, m_books[i], bevel=0.004)
-add_cyl('tsp_1', -1.35, 2.55, -D * 0.5 + 0.16, 0.055, 0.072, 0.13, m_pot_tl, segs=8)
-add_ico('tsl_1', -1.35, 2.66, -D * 0.5 + 0.16, 0.095, m_leaf, sy=0.8)
-add_ico('tsf_1', -1.35, 2.71, -D * 0.5 + 0.19, 0.042, m_flowers[1])
+# Flush-mounted WALL WHITEBOARD (negative space above — removed cluttered top rainbow shelf!)
+add_box('wb_frame', -0.95, 1.66, -D * 0.5 + 0.065, 2.14, 1.14, 0.045, m_metal, bevel=0.007)
+add_box('wb_tray',  -0.95, 1.08, -D * 0.5 + 0.11, 1.35, 0.030, 0.08, m_silver, bevel=0.004)
 
-# Flush-mounted WALL WHITEBOARD (Kế hoạch Chị Bẹp — moved off center floor per critique #3!)
-add_box('wb_frame', -0.95, 1.66, -D * 0.5 + 0.065, 2.14, 1.14, 0.045, m_walnut, bevel=0.008)
-add_box('wb_tray',  -0.95, 1.08, -D * 0.5 + 0.11, 1.35, 0.035, 0.09, m_brass, bevel=0.005)
-
-# Flush-mounted SYSTEM NOTICE BOARD (Zone 7: Bảng thông báo cửa)
-add_box('nb_frame', 1.68, 1.64, -D * 0.5 + 0.065, 1.28, 1.00, 0.045, m_oak_dk, bevel=0.008)
+# Flush-mounted SYSTEM NOTICE BOARD (Zone 7)
+add_box('nb_frame', 1.68, 1.64, -D * 0.5 + 0.065, 1.28, 1.00, 0.045, m_metal, bevel=0.007)
 add_box('nb_cork',  1.68, 1.64, -D * 0.5 + 0.082, 1.18, 0.90, 0.018, m_cork, bevel=0.003)
 
-# 6 Vibrant procedural gallery art posters (UVArt!)
+# 3 Restrained minimalist gallery prints (half the count — calm breathing walls behind characters!)
 def add_poster(name, x, y, z, w, h, kind, ry=0.0):
-    pm = make_uv_img_mat(f'art_{name}', 144, 192, art_fn(kind), roughness=0.62, ao_fac=0.14)
-    add_box(f'fr_{name}', x, y, z, w + 0.08, h + 0.08, 0.036, m_walnut, ry=ry, bevel=0.006)
-    ox, oz = rot2(x, z, ry, 0, 0.018)
+    pm = make_uv_img_mat(f'art_{name}', 144, 192, art_fn(kind), roughness=0.72, ao_fac=0.14)
+    add_box(f'fr_{name}', x, y, z, w + 0.06, h + 0.06, 0.030, m_metal, ry=ry, bevel=0.005)
+    ox, oz = rot2(x, z, ry, 0, 0.016)
     add_box(f'cv_{name}', ox, y, oz, w, h, 0.012, pm, ry=ry, bevel=0.0, front_uv_art=True)
 
-add_poster('bauhaus',   -W * 0.5 + 0.025, 1.78, -3.32, 0.72, 0.92, 'bauhaus',   ry=math.pi * 0.5)
-add_poster('coffee',    -W * 0.5 + 0.025, 1.92, -2.58, 0.44, 0.56, 'coffee',    ry=math.pi * 0.5)
-add_poster('botanical', -2.42,            1.68, -D * 0.5 + 0.045, 0.56, 0.76, 'botanical', ry=0.0)
-add_poster('moon',       2.78,            1.72, -D * 0.5 + 0.045, 0.56, 0.76, 'moon',      ry=0.0)
-add_poster('sunset',     4.45,            1.78, -D * 0.5 + 0.025, 0.86, 0.68, 'sunset',    ry=0.0)
-add_poster('pop',        5.48,            1.72, -D * 0.5 + 0.025, 0.58, 0.76, 'pop',       ry=0.0)
+add_poster('arch',      -W * 0.5 + 0.025, 1.80, -3.26, 0.68, 0.88, 'arch',      ry=math.pi * 0.5)
+add_poster('horizon',    4.42,            1.78, -D * 0.5 + 0.025, 0.82, 0.62, 'horizon',   ry=0.0)
+add_poster('botanical',  5.48,            1.74, -D * 0.5 + 0.025, 0.56, 0.72, 'botanical', ry=0.0)
 
 # ==================== 2. PATTERNED VIBRANT RUGS (ALL INSIDE ROOM!) ====================
 def add_rug(name, x, z, w, d, mat):
@@ -545,9 +501,10 @@ def add_chair(name, x, z, ry, seat_mat):
         add_box(f'{name}_arm{s}', ax, 0.57, az, 0.038, 0.032, 0.26, m_metal, ry=ry, bevel=0.006)
 
 def add_task_lamp(name, x, y, z, shade_mat, ry=0.0):
-    add_cyl(f'{name}_b', x, y + 0.015, z, 0.068, 0.062, 0.03, m_brass, segs=10)
-    add_cyl(f'{name}_p', x, y + 0.15, z, 0.012, 0.012, 0.26, m_brass, segs=8)
-    add_cyl(f'{name}_s', x, y + 0.29, z, 0.095, 0.045, 0.11, shade_mat, segs=10)
+    add_cyl(f'{name}_b', x, y + 0.014, z, 0.064, 0.058, 0.028, m_metal, segs=10)
+    add_cyl(f'{name}_p', x, y + 0.15, z, 0.011, 0.011, 0.26, m_metal, segs=8)
+    add_cyl(f'{name}_s', x, y + 0.29, z, 0.092, 0.042, 0.105, m_metal, segs=10)
+    add_ico(f'{name}_bl', x, y + 0.255, z, 0.032, m_lamp_gl, subdiv=1)
 
 def add_monitor(name, dx, dz, dry, lx, ly, lz, lry, mw, mh):
     wx, wz = rot2(dx, dz, dry, lx, lz)
@@ -573,13 +530,11 @@ def add_maker_desk(agent_id, x, z, ry=0.0, accent_mat=None):
     msx, msz = rot2(x, z, ry, 0.19, -0.10)
     add_box(f'ms_{agent_id}', msx, 0.768, msz, 0.055, 0.016, 0.085, am, ry=ry, bevel=0.006)
     add_monitor(f'mon_{agent_id}', x, z, ry, 0.39, 0.94, 0.17, 0.34, 0.52, 0.28)
-    # Signature colored mug + task lamp + mini notebook!
+    # Minimal matte stoneware ceramic mug + warm-night desk lamp (reduced desk clutter)
     cx, cz = rot2(x, z, ry, -0.45, -0.06)
-    add_cyl(f'mug_{agent_id}', cx, 0.798, cz, 0.036, 0.038, 0.086, am, segs=10)
+    add_cyl(f'mug_{agent_id}', cx, 0.798, cz, 0.034, 0.036, 0.082, m_white, segs=10)
     lx, lz = rot2(x, z, ry, -0.53, 0.16)
-    add_task_lamp(f'lamp_{agent_id}', lx, 0.755, lz, am, ry)
-    nbx, nbz = rot2(x, z, ry, -0.26, 0.14)
-    add_box(f'nb_{agent_id}', nbx, 0.766, nbz, 0.18, 0.018, 0.22, m_books[abs(hash(agent_id)) % len(m_books)], ry=ry + 0.12, bevel=0.004)
+    add_task_lamp(f'lamp_{agent_id}', lx, 0.755, lz, m_metal, ry)
     chx, chz = rot2(x, z, ry, 0, -0.60)
     add_chair(f'ch_{agent_id}', chx, chz, ry, am)
 
@@ -606,16 +561,14 @@ add_box('bep_ms', msx, 0.775, msz, 0.058, 0.016, 0.088, m_agent['Bep'], ry=bry, 
 add_monitor('bep_m1', bx, bz, bry, -0.64, 0.93, 0.16, -0.36, 0.48, 0.25)
 add_monitor('bep_m2', bx, bz, bry,  0.64, 0.93, 0.16,  0.36, 0.48, 0.25)
 cx, cz = rot2(bx, bz, bry, -0.42, -0.10)
-add_cyl('bep_mug', cx, 0.805, cz, 0.038, 0.042, 0.09, m_agent['Bep'], segs=10)
-vx, vz = rot2(bx, bz, bry, 0.32, 0.18)
-add_cyl('bep_vase', vx, 0.83, vz, 0.042, 0.032, 0.14, m_pot_yl, segs=10)
-add_ico('bep_fl1', vx, 0.93, vz, 0.052, m_flowers[0])
-add_ico('bep_fl2', vx + 0.04, 0.91, vz - 0.02, 0.042, m_flowers[1])
-add_ico('bep_fl3', vx - 0.03, 0.91, vz + 0.03, 0.040, m_flowers[5])
+add_cyl('bep_mug', cx, 0.805, cz, 0.036, 0.039, 0.086, m_white, segs=10)
+vx, vz = rot2(bx, bz, bry, 0.34, 0.18)
+add_cyl('bep_vase', vx, 0.825, vz, 0.038, 0.030, 0.13, m_pot_yl, segs=10)
+add_ico('bep_fl1', vx, 0.915, vz, 0.048, m_leaf, sy=0.85)
 tlx, tlz = rot2(bx, bz, bry, -0.82, 0.04)
-add_task_lamp('bep_lamp', tlx, 0.76, tlz, m_agent['Bep'], bry)
+add_task_lamp('bep_lamp', tlx, 0.76, tlz, m_metal, bry)
 cpx, cpz = rot2(bx, bz, bry, 0, -0.62)
-add_chair('ch_Bep', cpx, cpz, bry, m_agent['Bep'])
+add_chair('ch_Bep', cpx, cpz, bry, m_chair_dk)
 
 # ==================== 5. QA GLASS ROOM (SLIM ALUMINUM FRAME — NO UGLY GREEN BAR!) ====================
 qx0, qz0, qx1, qz1 = 3.36, -4.35, 6.08, -1.48
@@ -669,14 +622,10 @@ for lx_ in (-0.48, 0.48):
         px, pz = rot2(sx, sz, sry, lx_, lz_)
         add_cyl(f'm2l_{lx_}_{lz_}', px, 0.355, pz, 0.02, 0.02, 0.71, m_metal, segs=8)
 add_monitor('m2_mon', sx, sz, sry, 0.28, 0.93, 0.14, 0.24, 0.44, 0.24)
-# PC nhà mini-tower + Mate 20X phone dock
+# PC nhà mini-tower (live dynamic 3D Mate 20X phone stand mounts here in Three.js — no empty human chair!)
 tx, tz = rot2(sx, sz, sry, -0.38, 0.10)
 add_box('pc_tower', tx, 0.93, tz, 0.18, 0.35, 0.32, m_srv, ry=sry, bevel=0.008)
-dx_, dz_ = rot2(sx, sz, sry, -0.10, 0.08)
-add_box('m2_dock', dx_, 0.78, dz_, 0.14, 0.06, 0.11, m_silver, ry=sry, bevel=0.006)
-add_box('m2_phone', dx_, 0.87, dz_, 0.095, 0.175, 0.014, m_agent['Mate20X'], ry=sry, rx=-0.26, bevel=0.004)
-add_box('m2_kb', *rot2(sx, sz, sry, 0.02, -0.12)[:1], 0.766, rot2(sx, sz, sry, 0.02, -0.12)[1], 0.30, 0.014, 0.11, m_white, ry=sry)
-add_chair('ch_Mate20X', *rot2(sx, sz, sry, 0, -0.58), sry, m_agent['Mate20X'])
+add_box('m2_kb', *rot2(sx, sz, sry, 0.04, -0.12)[:1], 0.766, rot2(sx, sz, sry, 0.04, -0.12)[1], 0.28, 0.014, 0.10, m_white, ry=sry)
 
 # ==================== 8. REMOTE DESK — ANTI WORK (BESIDE HUGE SUNNY WINDOW!) ====================
 rx_, rz_, rry = -4.90, -0.35, 0.18
@@ -706,11 +655,11 @@ add_box('espr_hd', -5.05, 1.00, -3.86, 0.32, 0.08, 0.14, m_silver, bevel=0.006)
 add_cyl('plate', -4.35, 0.955, -3.90, 0.13, 0.11, 0.022, m_white, segs=12)
 add_ico('crois1', -4.39, 0.985, -3.91, 0.048, m_curt_b, sx=1.35, sy=0.65)
 add_ico('crois2', -4.30, 0.985, -3.88, 0.044, m_blanket, sx=1.3, sy=0.65)
+for i in range(2):
+    add_cyl(f'pmug_{i}', -3.98 + i * 0.16, 0.99, -3.92, 0.032, 0.035, 0.08, m_white if i == 0 else m_pot_pk, segs=8)
+add_box('pan_sh', -4.58, 1.78, -4.18, 1.65, 0.040, 0.24, m_oak_dk, bevel=0.005)
 for i in range(3):
-    add_cyl(f'pmug_{i}', -3.98 + i * 0.14, 0.99, -3.92, 0.032, 0.035, 0.08, m_books[i * 2], segs=8)
-add_box('pan_sh', -4.58, 1.78, -4.18, 1.95, 0.045, 0.28, m_oak_dk, bevel=0.006)
-for i in range(7):
-    add_cyl(f'psh_{i}', -5.32 + i * 0.24, 1.87, -4.18, 0.045, 0.048, 0.13, m_books[i % len(m_books)], segs=8)
+    add_cyl(f'psh_{i}', -5.06 + i * 0.48, 1.865, -4.18, 0.044, 0.048, 0.12, [m_white, m_pot_tl, m_pot_pk][i], segs=8)
 # Water dispenser w/ glowing aqua jug
 add_box('wd_bd', -5.78, 0.50, -3.92, 0.38, 1.00, 0.38, m_white, bevel=0.014)
 add_box('wd_rec', -5.78, 0.72, -3.72, 0.24, 0.24, 0.05, m_metal, bevel=0.005)
@@ -719,11 +668,11 @@ add_cyl('wd_jug', -5.78, 1.22, -3.92, 0.145, 0.145, 0.42, m_jug, segs=12)
 add_cyl('bis_top', -4.55, 0.72, -2.55, 0.36, 0.36, 0.038, m_cream, segs=16)
 add_cyl('bis_leg', -4.55, 0.36, -2.55, 0.032, 0.032, 0.70, m_brass, segs=8)
 add_cyl('bis_bs',  -4.55, 0.02, -2.55, 0.20, 0.20, 0.03, m_brass, segs=12)
-for sx_, sm in [(-5.10, m_yoga_m), (-4.00, m_blanket)]:
-    add_cyl(f'st_{sx_}', sx_, 0.44, -2.55, 0.15, 0.14, 0.05, sm, segs=12)
-    add_cyl(f'stl_{sx_}', sx_, 0.22, -2.55, 0.024, 0.024, 0.42, m_oak_dk, segs=8)
+for sx_, sm in [(-5.10, m_chair_md), (-4.00, m_chair_md)]:
+    add_cyl(f'st_{sx_}', sx_, 0.44, -2.55, 0.15, 0.14, 0.048, sm, segs=12)
+    add_cyl(f'stl_{sx_}', sx_, 0.22, -2.55, 0.022, 0.022, 0.42, m_metal, segs=8)
 
-# Tall colorful rainbow Bookshelf between Pantry & Makers (x = -3.12, z = -4.02)
+# Calm curated minimalist Bookshelf (neutral ivory/greige/charcoal/sage books + breathing room!)
 add_box('bs_bk', -3.12, 1.02, -4.24, 0.88, 2.04, 0.04, m_oak_dk, bevel=0.006)
 for sx_ in (-3.54, -2.70):
     add_box(f'bs_s_{sx_}', sx_, 1.02, -4.04, 0.045, 2.04, 0.42, m_oak_dk, bevel=0.006)
@@ -734,13 +683,12 @@ for r in range(5):
         add_box('bs_w1', -3.32, sy + 0.18, -4.02, 0.34, 0.30, 0.32, m_wicker, bevel=0.014)
         add_box('bs_w2', -2.92, sy + 0.18, -4.02, 0.34, 0.30, 0.32, m_wicker, bevel=0.014)
     elif r < 4:
-        for b in range(9):
-            bh = 0.22 + ((r * 3 + b) % 4) * 0.045
-            tilt = 0.16 if (b == 8 and r == 2) else 0.0
-            add_box(f'bs_b_{r}_{b}', -3.44 + b * 0.078, sy + 0.02 + bh * 0.5, -4.02, 0.055, bh, 0.24, m_books[(r * 4 + b) % len(m_books)], rz=tilt, bevel=0.004)
-add_cyl('bs_pot', -3.12, 2.12, -4.02, 0.08, 0.10, 0.16, m_pot_pk, segs=10)
-add_ico('bs_lf',  -3.12, 2.26, -4.02, 0.15, m_leaf, sy=0.78)
-add_ico('bs_fl',  -3.07, 2.34, -3.94, 0.055, m_flowers[0])
+        for b in range(5):
+            bh = 0.23 + ((r + b) % 3) * 0.035
+            ox = -3.40 + b * 0.088 if r % 2 == 1 else -3.18 + b * 0.088
+            add_box(f'bs_b_{r}_{b}', ox, sy + 0.02 + bh * 0.5, -4.02, 0.056, bh, 0.24, m_books[(r * 3 + b) % len(m_books)], bevel=0.004)
+add_cyl('bs_pot', -3.12, 2.12, -4.02, 0.075, 0.095, 0.15, m_pot_yl, segs=10)
+add_ico('bs_lf',  -3.12, 2.25, -4.02, 0.14, m_leaf, sy=0.78)
 
 # ==================== 10. §3b BALCONY (FRONT-LEFT INSIDE SLAB, TEAK DECK + FLOWER BOXES!) ====================
 add_box('bal_deck', -5.00, 0.016, 3.04, 2.16, 0.032, 2.36, m_teak, bevel=0.010)
@@ -803,10 +751,9 @@ add_box('sf_base', sfx, 0.24, sfz, 1.72, 0.32, 0.76, m_sofa, bevel=0.04, seg=2)
 add_box('sf_back', sfx, 0.58, sfz - 0.28, 1.72, 0.48, 0.22, m_sofa, bevel=0.045, seg=2)
 for s in (-1, 1):
     add_box(f'sf_a_{s}', sfx + s * 0.78, 0.44, sfz + 0.02, 0.18, 0.34, 0.74, m_sofa, bevel=0.035, seg=2)
-# Vibrant throw pillows!
-add_box('pil_1', sfx - 0.52, 0.50, sfz - 0.08, 0.26, 0.24, 0.10, m_blanket, ry=0.22, rx=-0.18, bevel=0.03)
-add_box('pil_2', sfx + 0.50, 0.50, sfz - 0.08, 0.26, 0.24, 0.10, m_yoga_m,  ry=-0.24, rx=-0.18, bevel=0.03)
-add_box('pil_3', sfx + 0.02, 0.48, sfz - 0.10, 0.24, 0.22, 0.10, m_pot_pk,  ry=0.08, rx=-0.20, bevel=0.03)
+# Restrained modern sofa throw pillows (1 muted sage accent + 1 warm linen oatmeal!)
+add_box('pil_1', sfx - 0.52, 0.50, sfz - 0.08, 0.26, 0.24, 0.10, m_sage,   ry=0.22, rx=-0.18, bevel=0.03)
+add_box('pil_2', sfx + 0.50, 0.50, sfz - 0.08, 0.26, 0.24, 0.10, m_cream,  ry=-0.24, rx=-0.18, bevel=0.03)
 # Oak coffee table w/ crisp 8x8 Chessboard (UVArt!) + mini chess pieces + 2 gamepads
 add_box('ct_top', sfx, 0.38, 3.32, 1.02, 0.042, 0.58, m_oak, bevel=0.016, seg=2)
 for lx_ in (-0.42, 0.42):
@@ -841,38 +788,35 @@ add_box('pad_2h', ppx + 0.20, 0.77, ppz + 0.73, 0.028, 0.016, 0.10, m_oak, ry=0.
 # ==================== 15. SUNLIT CAT CUSHION + 7 COLORFUL PLANTER POTS ====================
 add_cyl('cat_pad', -4.88, 0.048, 0.92, 0.35, 0.38, 0.088, m_cushion, segs=16)
 
+# Matte neutral stoneware planter pots (no neon flower balls inside room; moderate curated greenery!)
 POTS = [
-    (-5.58,  1.25, m_terra,  0.22, 0.32, 0),
-    (-3.78, -3.55, m_pot_tl, 0.17, 0.26, 1),
-    ( 3.00, -3.72, m_pot_yl, 0.18, 0.28, 2),
-    ( 5.65, -1.92, m_pot_pk, 0.19, 0.28, 3),
-    ( 3.68,  1.52, m_terra,  0.20, 0.30, 4),
-    ( 0.82,  3.75, m_pot_yl, 0.19, 0.28, 0),
-    (-4.22,  3.62, m_pot_tl, 0.21, 0.32, 2),
+    (-5.58,  1.25, m_pot_yl, 0.22, 0.32),
+    (-3.78, -3.55, m_pot_pk, 0.17, 0.26),
+    ( 3.00, -3.72, m_pot_yl, 0.18, 0.28),
+    ( 5.65, -1.92, m_terra,  0.19, 0.28),
+    ( 3.68,  1.52, m_pot_pk, 0.20, 0.30),
+    ( 0.82,  3.75, m_terra,  0.19, 0.28),
+    (-4.22,  3.62, m_pot_tl, 0.21, 0.32),
 ]
-for i, (px, pz, pm, r, h, fi) in enumerate(POTS):
+for i, (px, pz, pm, r, h) in enumerate(POTS):
     add_cyl(f'pot_{i}', px, h * 0.5, pz, r * 0.78, r, h, pm, segs=12)
     add_cyl(f'soil_{i}', px, h - 0.02, pz, r * 0.88, r * 0.88, 0.03, m_soil, segs=10)
-    # Colorful flower blossoms nestled in pot base (+ swaying Poly Haven leaves overlaid in Three.js!)
-    for k in range(3):
-        a = k * 2.1 + i
-        add_ico(f'pfl_{i}_{k}', px + math.cos(a) * r * 0.48, h + 0.14 + (k % 2) * 0.06, pz + math.sin(a) * r * 0.48, 0.062, m_flowers[(fi + k) % len(m_flowers)], sy=0.72)
-    # Invisible Cycles shadow blocker so lush dappled leaf shadows bake onto floor & rugs!
-    add_ico(f'shb_{i}', px, h + 0.50, pz, r * 2.0, None, sy=1.15, blocker=True)
+    # Invisible Cycles shadow blocker so soft dappled foliage shadows bake onto pale oak floor!
+    add_ico(f'shb_{i}', px, h + 0.50, pz, r * 1.9, None, sy=1.15, blocker=True)
 
-# ==================== 16. 5 VIBRANT COLORED PENDANT DOME LAMPS ====================
+# ==================== 16. 5 MINIMALIST MATTE-BLACK ARCHITECTURAL PENDANT LAMPS ====================
 def add_pendant(name, x, y, z, shade_hex):
-    sm = make_mat(f'sh_{name}', shade_hex, roughness=0.38, metallic=0.25, ao_fac=0.22)
-    add_cyl(f'{name}_cd', x, (y + 3.12) * 0.5, z, 0.009, 0.009, max(0.08, 3.12 - y), m_metal, segs=6)
-    add_cyl(f'{name}_cp', x, y + 0.10, z, 0.045, 0.035, 0.06, m_brass, segs=8)
-    add_cyl(f'{name}_dm', x, y, z, 0.22, 0.06, 0.15, sm, segs=14)
-    add_ico(f'{name}_bl', x, y - 0.06, z, 0.055, m_bulb, subdiv=1)
+    sm = make_mat(f'sh_{name}', shade_hex, roughness=0.46, metallic=0.25, ao_fac=0.24)
+    add_cyl(f'{name}_cd', x, (y + 3.12) * 0.5, z, 0.008, 0.008, max(0.08, 3.12 - y), m_metal, segs=6)
+    add_cyl(f'{name}_cp', x, y + 0.10, z, 0.042, 0.034, 0.055, m_metal, segs=8)
+    add_cyl(f'{name}_dm', x, y, z, 0.21, 0.055, 0.14, sm, segs=14)
+    add_ico(f'{name}_bl', x, y - 0.06, z, 0.052, m_bulb, subdiv=1)
 
-add_pendant('pan',  -4.55, 2.74, -3.05, '#f4b942')  # sunshine mustard
-add_pendant('mk1',  -1.15, 2.76, -2.05, '#2ec4b6')  # vibrant mint-teal
-add_pendant('mk2',   1.35, 2.76, -1.85, '#ff7aa2')  # soft coral-pink
-add_pendant('bep',  -1.65, 2.74,  1.88, '#f07167')  # warm terracotta-coral
-add_pendant('sofa',  2.75, 2.74,  2.75, '#5fa8d3')  # cheerful sky-blue
+add_pendant('pan',  -4.55, 2.74, -3.05, '#2e3237')
+add_pendant('mk1',  -1.15, 2.76, -2.05, '#2e3237')
+add_pendant('mk2',   1.35, 2.76, -1.85, '#2e3237')
+add_pendant('bep',  -1.65, 2.74,  1.88, '#2e3237')
+add_pendant('sofa',  2.75, 2.74,  2.75, '#2e3237')
 
 # ==================== 17. JOIN STATIC MESH + UVMap_Bake ====================
 bpy.ops.object.select_all(action='DESELECT')
@@ -927,31 +871,42 @@ def add_light(name, ltype, energy, color, loc, target=None, size=1.0, size_y=Non
     col.objects.link(lo)
     return lo
 
-# --- DAY: Rich warm golden diagonal sunbeams pouring through the 6x2 window! ---
-add_light('day_sun',        'SUN',  7.8,   '#ffd996', (-12.0, 6.2, -1.2), (1.4, 0.0, 0.8), angle=math.radians(3.6), col=col_lights_day)
-add_light('day_win_portal', 'AREA', 240.0, '#ffefd0', (-5.78, 1.65, -0.40), (1.5, 0.8, 0.3), size=3.9, size_y=2.1, col=col_lights_day)
-add_light('day_sky_fill',   'AREA', 250.0, '#fff4e2', (2.0, 7.6, 2.2), (0.0, 0.4, 0.0), size=11.0, size_y=8.2, col=col_lights_day)
-add_light('day_cool_rim',   'AREA', 110.0, '#d6ebff', (6.5, 5.2, 6.0), (-0.5, 0.6, -0.5), size=7.5, col=col_lights_day)
+# --- DAY (M2c): Soft neutral-warm natural architectural daylight (no orange/yellow wash!) ---
+add_light('day_sun',        'SUN',  6.2,   '#fff0da', (-12.0, 6.4, -1.2), (1.4, 0.0, 0.8), angle=math.radians(6.2), col=col_lights_day)
+add_light('day_win_portal', 'AREA', 215.0, '#f7f5f0', (-5.78, 1.65, -0.40), (1.5, 0.8, 0.3), size=3.9, size_y=2.1, col=col_lights_day)
+add_light('day_sky_fill',   'AREA', 240.0, '#f5f6f8', (2.0, 7.6, 2.2), (0.0, 0.4, 0.0), size=11.0, size_y=8.2, col=col_lights_day)
+add_light('day_cool_rim',   'AREA', 95.0,  '#e3eaf2', (6.5, 5.2, 6.0), (-0.5, 0.6, -0.5), size=7.5, col=col_lights_day)
 
-# --- NIGHT: Cozy amber pendant pools + fairy light strip glow + soft cyan/rose screen bounce! ---
-add_light('night_moon',     'SUN',  0.48,  '#6d94e8', (-11.0, 7.0, -1.5), (0.8, 0.0, 0.5), angle=math.radians(10.0), col=col_lights_night)
-add_light('night_win',      'AREA', 34.0,  '#5a82e0', (-5.78, 1.65, -0.40), (1.5, 0.7, 0.3), size=3.8, size_y=2.0, col=col_lights_night)
+# --- NIGHT (M2c): Refined dark-slate evening + warm intimate focused desk lamps (no neon party wash!) ---
+add_light('night_moon',     'SUN',  0.34,  '#8fa6cc', (-11.0, 7.0, -1.5), (0.8, 0.0, 0.5), angle=math.radians(12.0), col=col_lights_night)
+add_light('night_win',      'AREA', 26.0,  '#8198be', (-5.78, 1.65, -0.40), (1.5, 0.7, 0.3), size=3.8, size_y=2.0, col=col_lights_night)
+# Soft architectural pendant pools (subtle, calm 3100K)
 for nm, e, x_, z_ in [
-    ('pan',  180.0, -4.55, -3.05),
-    ('mk1',  235.0, -1.15, -2.05),
-    ('mk2',  225.0,  1.35, -1.85),
-    ('bep',  215.0, -1.65,  1.88),
-    ('sofa', 210.0,  2.75,  2.75),
-    ('pp',   155.0,  4.88,  2.98),
+    ('pan',  95.0, -4.55, -3.05),
+    ('mk1',  90.0, -1.15, -2.05),
+    ('mk2',  90.0,  1.35, -1.85),
+    ('bep',  110.0, -1.65, 1.88),
+    ('sofa', 120.0,  2.75, 2.75),
+    ('pp',   78.0,   4.88, 2.98),
 ]:
-    add_light(f'np_{nm}', 'SPOT', e, '#ffba62', (x_, 2.66, z_), (x_, 0.0, z_), size=0.24, spot_size=math.radians(118), spot_blend=0.72, col=col_lights_night)
-# Fairy string light warm wall wash along back beam
-add_light('night_fairy', 'AREA', 88.0, '#ffcb6b', (0.0, 2.90, -3.72), (0.0, 1.2, -4.38), size=10.8, size_y=0.35, col=col_lights_night)
-add_light('night_qa',    'AREA', 34.0, '#5ef2c8', (4.70, 2.20, -2.75), (4.70, 0.4, -2.75), size=1.4, size_y=2.0, col=col_lights_night)
-add_light('night_srv',   'POINT', 28.0, '#2dd4bf', (5.05, 1.25, 0.05), size=0.25, col=col_lights_night)
-add_light('night_eng',   'POINT', 26.0, '#818cf8', (2.85, 1.18, -0.25), size=0.22, col=col_lights_night)
-add_light('night_nap',   'POINT', 18.0, '#ffbe6e', (-0.84, 0.64, 3.80), size=0.14, col=col_lights_night)
-add_light('night_bal',   'POINT', 26.0, '#ffc478', (-5.00, 1.55, 3.04), size=0.30, col=col_lights_night)
+    add_light(f'np_{nm}', 'SPOT', e, '#ffd29d', (x_, 2.66, z_), (x_, 0.0, z_), size=0.30, spot_size=math.radians(108), spot_blend=0.78, col=col_lights_night)
+# Focused warm desk-lamp cones on every active desk (2900K cozy task pools!)
+for nm, dx_, dz_, dry_, lx_, lz_ in [
+    ('U',    -1.95, -2.55,  0.00, -0.53,  0.16),
+    ('Vit',  -0.05, -2.55,  0.00, -0.53,  0.16),
+    ('Bup',   1.85, -2.55,  0.00, -0.53,  0.16),
+    ('Lumi', -1.45, -0.45,  0.00, -0.53,  0.16),
+    ('Aria',  0.55, -0.45,  0.00, -0.53,  0.16),
+    ('QA',    4.82, -2.72, -0.68, -0.53,  0.16),
+    ('Bep',  -1.65,  2.05,  0.10, -0.82,  0.04),
+    ('Eng',   2.85, -0.25, -0.14, -0.66, -0.10),
+    ('Rem',  -4.90, -0.35,  0.18,  0.44,  0.14),
+]:
+    wx, wz = rot2(dx_, dz_, dry_, lx_, lz_)
+    add_light(f'dl_{nm}', 'SPOT', 38.0, '#ffc478', (wx, 1.00, wz), (dx_, 0.72, dz_), size=0.08, spot_size=math.radians(102), spot_blend=0.70, col=col_lights_night)
+add_light('night_srv',   'POINT', 14.0, '#b6cfc1', (5.05, 1.35, 0.05), size=0.32, col=col_lights_night)
+add_light('night_nap',   'POINT', 18.0, '#ffc882', (-0.84, 0.64, 3.80), size=0.14, col=col_lights_night)
+add_light('night_bal',   'POINT', 16.0, '#ffd4a0', (-5.00, 1.55, 3.04), size=0.35, col=col_lights_night)
 
 world = bpy.data.worlds.new('VP3DWorld')
 scene.world = world
@@ -961,9 +916,9 @@ w_bg = world.node_tree.nodes['Background']
 def bake_pass(tag, is_night):
     col_lights_day.hide_render = is_night
     col_lights_night.hide_render = not is_night
-    w_bg.inputs['Color'].default_value = hex_lin('#0e1532' if is_night else '#fff0d6')
-    w_bg.inputs['Strength'].default_value = 0.24 if is_night else 0.56
-    scene.view_settings.exposure = 0.16 if is_night else -0.02
+    w_bg.inputs['Color'].default_value = hex_lin('#141922' if is_night else '#f0efe9')
+    w_bg.inputs['Strength'].default_value = 0.22 if is_night else 0.55
+    scene.view_settings.exposure = 0.14 if is_night else -0.08
 
     for mat in room.data.materials:
         if mat and mat.use_nodes and 'emit_day' in mat:
@@ -1004,7 +959,12 @@ def bake_pass(tag, is_night):
     for nt, tn in temp_nodes: nt.nodes.remove(tn)
     bpy.data.images.remove(img)
 
-bake_pass('day', False)
+if BAKE_MODE != 'night':
+    bake_pass('day', False)
+if SAMPLES <= 14:
+    scene.cycles.adaptive_threshold = 0.07
+    scene.cycles.max_bounces = 2
+    scene.cycles.diffuse_bounces = 2
 bake_pass('night', True)
 
 uv_art = room.data.uv_layers.get('UVArt')

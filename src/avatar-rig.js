@@ -75,12 +75,12 @@ side: isHair || k === 'cloth' ? T.DoubleSide : mat.side,
 toneMapped: false,
 };
 const m = (isHair || isEye)
-? new T.MeshPhongMaterial({ ...opts,shininess: isEye ? 58 : 26,specular: new T.Color(isEye ? 0x606060 : 0x3b2e28) })
+? new T.MeshPhongMaterial({ ...opts,shininess: isEye ? 62 : 34,specular: new T.Color(isEye ? 0x6a6a6a : 0x524844) })
 : new T.MeshLambertMaterial(opts);
 if (map) {
 m.emissive.set(isSkin ? 0xffe4d0 : 0xffffff);
 m.emissiveMap = map;
-m.emissiveIntensity = isEye ? 0.24 : isSkin ? 0.14 : isHair ? 0.08 : 0.06;
+m.emissiveIntensity = isEye ? 0.24 : isSkin ? 0.09 : isHair ? 0.07 : 0.05;
 }
 m.userData.base = { em: m.emissiveIntensity,col: m.color.clone(),tr: m.transparent,dw: m.depthWrite,op: 1 };
 return m;
@@ -92,7 +92,7 @@ if (meta.isDevice) {
 const mk = (geo,mat,y,z = 0) => { const m = new T.Mesh(geo,mat);m.position.set(0,y,z);m.userData.agentId = meta.agent_id;return m;};
 const fm = new T.MeshLambertMaterial({ color: 0x0f172a,toneMapped: false });
 const rm = new T.MeshBasicMaterial({ color: 0x2dd4bf,toneMapped: false });
-const tx = new T.TextureLoader().load(`./${meta.avatarPath}?v=m2b`);tx.colorSpace = T.SRGBColorSpace;
+const tx = new T.TextureLoader().load(`./${meta.avatarPath}?v=m2c`);tx.colorSpace = T.SRGBColorSpace;
 const sm = new T.MeshBasicMaterial({ map: tx,toneMapped: false });
 const phG = new T.Group();phG.position.y = 1.20;phG.rotation.x = -0.18;
 phG.add(mk(new T.BoxGeometry(0.39,0.60,0.038),rm,0),mk(new T.PlaneGeometry(0.32,0.50),sm,0,0.022));
@@ -165,8 +165,8 @@ ph.userData.dispose?.();root.remove(ph);root.add(inner);
 rig = { inner,bones,mats,byIdx,expr: info.expr || {},hy,thighLen,by: inner.position.y,th };
 onLoaded?.(meta.agent_id);
 };
-loader.load(`./${glbPath}?v=m2b`,onGltf,undefined,() => {
-if (useLod) loader.load(`./${meta.modelPath}?v=m2b`,onGltf);
+loader.load(`./${glbPath}?v=m2c`,onGltf,undefined,() => {
+if (useLod) loader.load(`./${meta.modelPath}?v=m2c`,onGltf);
 });
 let waveOv = false;
 const sb = (name,rx,ry,rz,k) => {

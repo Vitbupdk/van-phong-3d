@@ -16,7 +16,7 @@ export const isVietnamNight = (d = new Date()) => { const h = (d.getUTCHours() +
 const CAM_PRESETS = {
 wide: { pos: [8.9,8.0,10.8],target: [0.05,0.64,0.30] },
 close: { pos: [-1.15,1.54,3.68],target: [-1.62,1.04,1.48] },
-close3: { pos: [-0.02,1.48,4.18],target: [-0.02,1.16,0.72] },
+close3: { pos: [0.00,1.34,3.62],target: [0.00,0.90,0.70] },
 life3b: { pos: [1.15,5.45,11.85],target: [1.15,0.62,2.20] },
 pantry: { pos: [-1.95,2.15,-0.35],target: [-4.65,1.04,-2.95] },
 highfive: { pos: [-0.14,1.78,4.18],target: [-0.14,1.24,0.76] },
@@ -62,14 +62,14 @@ renderer.outputColorSpace = T.SRGBColorSpace;
 renderer.toneMapping = T.NoToneMapping;
 const canvas = renderer.domElement;
 canvas.className = 'vp3d-canvas';
-canvas.setAttribute('aria-label','Văn phòng 3D rực rỡ 9 khu + §3b (Cycles baked) · 10 Agent NEXT.');
+canvas.setAttribute('aria-label','Văn phòng 3D trung tính hiện đại 9 khu + §3b (Cycles baked) · 9 nhân vật nữ + Mate 20X.');
 canvas.style.touchAction = 'none';
 container.appendChild(canvas);
 const scene = new T.Scene();
-const bgDay = new T.Color(0xf6ecdc);
-const bgNight = new T.Color(0x0b1024);
+const bgDay = new T.Color(0xe3e1db);
+const bgNight = new T.Color(0x131720);
 scene.background = bgDay.clone();
-scene.fog = new T.FogExp2(0xf6ecdc,0.0085);
+scene.fog = new T.FogExp2(0xe3e1db,0.0055);
 const camera = new T.PerspectiveCamera(34,16 / 9,0.15,95);
 const sp = CAM_PRESETS[initCam] || CAM_PRESETS.wide;
 camera.position.set(...sp.pos);
@@ -80,17 +80,18 @@ controls.maxPolarAngle = Math.PI * 0.46;controls.minPolarAngle = 0.24;
 controls.minAzimuthAngle = -0.45;controls.maxAzimuthAngle = Math.PI * 0.58;
 controls.minDistance = 2.0;controls.maxDistance = 22.0;
 controls.update();
-const hemi = new T.HemisphereLight(0xfff6e8,0xd8b692,1.48);
-const key = new T.DirectionalLight(0xffe9c2,1.58);key.position.set(-7,10,8);
-const rim = new T.DirectionalLight(0xd4ecff,0.72);rim.position.set(8,5,-7);
-scene.add(hemi,key,rim);
+const hemi = new T.HemisphereLight(0xfcfbf8,0x9b958c,1.18);
+const key = new T.DirectionalLight(0xfff7ec,1.72);key.position.set(5,9.5,9);
+const rim = new T.DirectionalLight(0xe0eeff,0.96);rim.position.set(-8,6.2,-8);
+const rim2 = new T.DirectionalLight(0xfff0dc,0.56);rim2.position.set(8,5.2,-7);
+scene.add(hemi,key,rim,rim2);
 let usePost = !IS_MOBILE && !isLegacyGpu;
 let composer = null;let bloom = null;let vigPass = null;
 if (usePost) {
 try {
 composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene,camera));
-bloom = new UnrealBloomPass(new T.Vector2(480,270),0.11,0.55,0.96);
+bloom = new UnrealBloomPass(new T.Vector2(480,270),0.07,0.5,0.96);
 vigPass = new ShaderPass(VIGNETTE_SHADER);
 composer.addPass(bloom);composer.addPass(vigPass);composer.addPass(new OutputPass());
 } catch { usePost = false;composer = null;}
@@ -99,16 +100,16 @@ const gltfLoader = new GLTFLoader();
 const draco = new DRACOLoader();draco.setDecoderPath('./vendor/three/draco/');
 gltfLoader.setDRACOLoader(draco);gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 const office = buildM1Office(scene,gltfLoader,{ isMobile: IS_MOBILE });
-const shadowTex = makeSoftDotTex('rgba(28,18,10,0.62)','rgba(28,18,10,0)');
-const markerMat = new T.MeshBasicMaterial({ color: 0xec4899,transparent: true,opacity: 0.95,side: T.DoubleSide,toneMapped: false });
+const shadowTex = makeSoftDotTex('rgba(14,16,20,0.88)','rgba(14,16,20,0)');
+const markerMat = new T.MeshBasicMaterial({ color: 0x6b8072,transparent: true,opacity: 0.95,side: T.DoubleSide,toneMapped: false });
 const marker = new T.Mesh(new T.RingGeometry(0.42,0.54,28),markerMat);
 marker.rotation.x = -Math.PI / 2;marker.visible = false;scene.add(marker);
 const nAgents = NEXT_ROSTER.length;
-const ringGeo = new T.RingGeometry(0.28,0.40,24);ringGeo.rotateX(-Math.PI / 2);
-const ringIMMat = new T.MeshBasicMaterial({ color: 0xffffff,transparent: true,opacity: 0.78,side: T.DoubleSide,depthWrite: false,toneMapped: false });
+const ringGeo = new T.RingGeometry(0.29,0.39,24);ringGeo.rotateX(-Math.PI / 2);
+const ringIMMat = new T.MeshBasicMaterial({ color: 0xffffff,transparent: true,opacity: 0.64,side: T.DoubleSide,depthWrite: false,toneMapped: false });
 const ringIM = new T.InstancedMesh(ringGeo,ringIMMat,nAgents);ringIM.frustumCulled = false;scene.add(ringIM);
-const shGeo = new T.PlaneGeometry(0.90,0.90);shGeo.rotateX(-Math.PI / 2);
-const shIMMat = new T.MeshBasicMaterial({ map: shadowTex,transparent: true,opacity: 0.42,depthWrite: false });
+const shGeo = new T.PlaneGeometry(0.84,0.84);shGeo.rotateX(-Math.PI / 2);
+const shIMMat = new T.MeshBasicMaterial({ map: shadowTex,transparent: true,opacity: 0.62,depthWrite: false });
 const shIM = new T.InstancedMesh(shGeo,shIMMat,nAgents);shIM.frustumCulled = false;scene.add(shIM);
 const imM = new T.Matrix4();const imC = new T.Color();
 let timeMode = initTime === 'day' || initTime === 'night' ? initTime : 'auto';
@@ -195,10 +196,9 @@ for (const [id,x,z,ry,act,sub] of ring) sendTo(byId[id],[x,z,ry],'working',act,f
 for (const a of actors) if (!setIds.has(a.id)) sendTo(a,a.home,'working','working',true,0.44,'Trực hệ thống',instant);
 } else if (eventMode === 'trio') {
 const line = [
-['Bep',-1.20,0.74,0.08,'working','stand','Nâu búi cao · Len kem'],
-['Vit',-0.40,0.70,0.04,'idle','stand','Nâu sáng · Tank than'],
-['Bup',0.40,0.70,-0.04,'waiting_operator','stand','Bob nâu · Áo dây trắng'],
-['AntiHome',1.20,0.76,-0.10,'working','stand','Tím lavender · Kính bạc'],
+['Bep',-0.78,0.72,0.06,'working','stand','Nâu búi cao · Len kem'],
+['U',0.00,0.68,0.00,'idle','stand','V-line sắc · Xám khói'],
+['AntiHome',0.78,0.72,-0.06,'working','stand','Tím lavender · Kính bạc'],
 ];
 const ids = new Set(line.map((x) => x[0]));
 for (const [id,x,z,ry,st,act,sub] of line) sendTo(byId[id],[x,z,ry],st,act,false,0.44,sub,instant);
@@ -252,14 +252,16 @@ applyTargets(true);
 function syncDynamicLights(nb) {
 scene.background.copy(bgDay).lerp(bgNight,nb);
 scene.fog.color.copy(scene.background);
-hemi.color.set(0xfff6e8).lerp(new T.Color(0x9ab2e8),nb);
-hemi.groundColor.set(0xd8b692).lerp(new T.Color(0x4a3423),nb);
-hemi.intensity = 1.48 - nb * 0.56;
-key.color.set(0xffe9c2).lerp(new T.Color(0xffc273),nb);
-key.intensity = 1.58 - nb * 0.24;
-rim.color.set(0xd4ecff).lerp(new T.Color(0x78b0ff),nb);
-rim.intensity = 0.72 - nb * 0.16;
-if (bloom) { bloom.strength = 0.11 + nb * 0.24;bloom.threshold = 0.96 - nb * 0.14;}
+hemi.color.set(0xfcfbf8).lerp(new T.Color(0x9cb0d4),nb);
+hemi.groundColor.set(0x9b958c).lerp(new T.Color(0x5c442c),nb);
+hemi.intensity = 1.18 - nb * 0.44;
+key.color.set(0xfff7ec).lerp(new T.Color(0xffc880),nb);
+key.intensity = 1.72 - nb * 0.14;
+rim.color.set(0xe0eeff).lerp(new T.Color(0x9ec0f2),nb);
+rim.intensity = 0.96 - nb * 0.08;
+rim2.color.set(0xfff0dc).lerp(new T.Color(0xffcf94),nb);
+rim2.intensity = 0.56 - nb * 0.12;
+if (bloom) { bloom.strength = 0.07 + nb * 0.16;bloom.threshold = 0.96 - nb * 0.10;}
 if (vigPass) vigPass.uniforms.uNight.value = nb;
 }
 syncDynamicLights(nightBlend);
@@ -356,7 +358,7 @@ const sl = LIFE_SLOTS[pick];
 if (sl && byId[id]) sendTo(byId[id],sl.pos,'idle',sl.action,sl.sit,sl.seatY,sl.sub,false);
 }
 }
-shIMMat.opacity = 0.42 * (1 - nightBlend * 0.35);
+shIMMat.opacity = 0.62 * (1 - nightBlend * 0.22);
 let ppCount = 0;let panCount = 0;let napOn = false;
 for (let i = 0;i < actors.length;i++) {
 const a = actors[i];const p = a.actor.root.position;
@@ -384,10 +386,12 @@ if (a.action === 'chat' && !moving && p.x < -3.8 && p.z < -2.3) panCount++;
 if (a.action === 'nap' && !moving) napOn = true;
 imM.makeTranslation(p.x,0.022,p.z);ringIM.setMatrixAt(i,imM);
 ringIM.setColorAt(i,imC.set(STATE_COLORS[a.state] || a.meta.color));
-if (!a.sit || moving) imM.makeTranslation(p.x,0.019,p.z);else imM.makeScale(0,0,0);
+if (a.meta.isDevice) imM.makeScale(0,0,0);
+else if (!a.sit || moving) imM.makeTranslation(p.x,0.019,p.z);
+else { imM.makeScale(0.76,1,0.76);imM.setPosition(p.x,0.019,p.z);}
 shIM.setMatrixAt(i,imM);
 const camDist = camera.position.distanceTo(p);
-const hideBg = eventMode === 'highfive' && a.action !== 'highfive' && a.id !== hoveredId && a.id !== selectedId && camDist < 4.5;
+const hideBg = ((eventMode === 'highfive' && a.action !== 'highfive') || eventMode === 'trio') && a.id !== hoveredId && a.id !== selectedId && camDist < 5.2;
 const showLabel = !hideBg && (camDist < 4.9 || a.id === hoveredId || a.id === selectedId);
 a.actor.updatePose({
 state: a.state,action: a.action,sit: a.sit,moving,
