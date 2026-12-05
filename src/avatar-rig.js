@@ -94,10 +94,10 @@ const fm = new T.MeshLambertMaterial({ color: 0x0f172a,toneMapped: false });
 const rm = new T.MeshBasicMaterial({ color: 0x2dd4bf,toneMapped: false });
 const tx = new T.TextureLoader().load(`./${meta.avatarPath}?v=m2b`);tx.colorSpace = T.SRGBColorSpace;
 const sm = new T.MeshBasicMaterial({ map: tx,toneMapped: false });
-const phG = new T.Group();phG.position.y = 1.24;phG.rotation.x = -0.18;
-phG.add(mk(new T.BoxGeometry(0.40,0.62,0.036),rm,0),mk(new T.BoxGeometry(0.35,0.57,0.042),fm,0),mk(new T.PlaneGeometry(0.31,0.48),sm,0,0.023));
-const led = mk(new T.TorusGeometry(0.11,0.02,8,16),rm,1.64);led.rotation.x = Math.PI / 2;
-root.add(mk(new T.CylinderGeometry(0.18,0.22,0.06,12),fm,0.78),mk(new T.CylinderGeometry(0.03,0.04,0.18,8),fm,0.89,0.04),phG,led);
+const phG = new T.Group();phG.position.y = 1.20;phG.rotation.x = -0.18;
+phG.add(mk(new T.BoxGeometry(0.39,0.60,0.038),rm,0),mk(new T.PlaneGeometry(0.32,0.50),sm,0,0.022));
+const led = mk(new T.TorusGeometry(0.11,0.02,8,16),rm,1.60);led.rotation.x = Math.PI / 2;
+root.add(mk(new T.CylinderGeometry(0.17,0.22,0.08,12),fm,0.80),phG,led);
 queueMicrotask(() => onLoaded?.(meta.agent_id));
 return {
 meta,root,isLoaded: () => true,

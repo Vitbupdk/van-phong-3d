@@ -124,7 +124,7 @@ const id = meta.agent_id;
 const home = meta.isDevice ? [4.62,0.44,0.42] : deskHome(id);
 const actor = createAvatarActor(meta,gltfLoader,{
 shadowTex: null,
-useLod: IS_MOBILE || !PC_HI.has(id),
+useLod: IS_MOBILE || isLegacyGpu || !PC_HI.has(id),
 onLoaded: () => { if (++loadedCount === nAgents) onReady?.();},
 });
 actor.root.position.set(home[0],0,home[1]);actor.root.rotation.y = home[2];
@@ -325,7 +325,7 @@ if (id) { selectAgent(id);focusAgent(id,false);onSelectAgent?.(id);}
 }),
 ];
 const aq = createAdaptiveQualityController({
-initialDpr: renderer.getPixelRatio(),lowDpr: IS_MOBILE ? 0.9 : 0.80,fpsThreshold: 30,evalWindowMs: 2800,loadStartMs,
+initialDpr: renderer.getPixelRatio(),lowDpr: IS_MOBILE ? 0.9 : (isLegacyGpu ? 0.72 : 0.80),fpsThreshold: 30,evalWindowMs: 2800,loadStartMs,
 onChange: ({ dpr }) => { usePost = false;renderer.setPixelRatio(dpr);fit();},
 });
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
