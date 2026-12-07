@@ -66,6 +66,10 @@ test('M4 whiteboard uses real tasks/nodes without || 1 fallback and M5 sw.js byp
   assert.match(swSrc, /\/public\/office/);
   assert.match(swSrc, /searchParams\.has\('k'\)/);
   assert.match(swSrc, /dashboard\.html/);
+  assert.match(swSrc, /vp3d-next-m6-v2/);
+  assert.match(swSrc, /isShellDoc/);
+  const appSrc = readFileSync(join(root, 'src/app.js'), 'utf8');
+  assert.match(appSrc, /setEventMode\('auto',\s*false\)/);
   const stagedSw = readFileSync(join(root, '.pages-dist/sw.js'), 'utf8');
   assert.equal(stagedSw, swSrc);
   const dashHtml = readFileSync(join(root, '.pages-dist/dashboard.html'), 'utf8');

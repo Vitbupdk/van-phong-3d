@@ -61,7 +61,7 @@
     let forceDemo = params.get('demo') === '1';
     if (params.has('api') || params.has('k')) {
       if (params.has('api')) store.set(LS.api, (params.get('api') || '').trim());
-      if (params.has('k')) { store.set(LS.key, (params.get('k') || '').trim()); params.delete('k'); }
+      if (params.has('k')) { store.set(LS.key, (params.get('k') || '').trim()); params.delete('k'); if (store.get(LS.key)) { forceDemo = false; params.delete('demo'); } }
       const qs = params.toString();
       history.replaceState(null, '', `${location.pathname}${qs ? `?${qs}` : ''}${location.hash}`);
     }
@@ -106,7 +106,7 @@
     $('refreshBtn').addEventListener('click', () => load(false, true));
     const dlg = $('authDialog');
     $('lockBtn').addEventListener('click', () => { $('apiInput').value = store.get(LS.api) || DEFAULT_OFFICE_API; $('keyInput').value = store.get(LS.key); dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', ''); });
-    $('authForm').addEventListener('submit', (e) => { e.preventDefault(); forceDemo = false; store.set(LS.api, $('apiInput').value.trim()); store.set(LS.key, $('keyInput').value.trim()); client.clearCache(); raw = null; dlg.close(); first = true; load(false, true); });
+    $('authForm').addEventListener('submit', (e) => { e.preventDefault(); forceDemo = false; const k = $('keyInput').value.trim(); store.set(LS.api, $('apiInput').value.trim()); store.set(LS.key, k); if (k) { const u = new URLSearchParams(location.search); if (u.has('demo')) { u.delete('demo'); const qs = u.toString(); history.replaceState(null, '', `${location.pathname}${qs ? `?${qs}` : ''}${location.hash}`); } } client.clearCache(); raw = null; dlg.close(); first = true; load(false, true); });
     $('authCancel').addEventListener('click', () => dlg.close());
     $('authForget').addEventListener('click', () => { store.set(LS.api, ''); store.set(LS.key, ''); client.clearCache(); raw = null; disconnected = false; error = ''; dlg.close(); first = true; load(false, true); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && selectedId) select(null); });

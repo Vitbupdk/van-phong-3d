@@ -1,4 +1,4 @@
-const CACHE = 'vp3d-next-m6-v1';
+const CACHE = 'vp3d-next-m6-v2';
 const SHELL = ['./', './index.html', './lite.html', './dashboard.html', './styles.css', './manifest.webmanifest', './assets/icon.svg', './assets/avatars/manifest.json'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting()));
@@ -11,15 +11,22 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const u = new URL(req.url);
   if (u.origin !== self.location.origin || u.pathname.includes('/public/office') || u.searchParams.has('k')) return;
+  const isShellDoc = req.mode === 'navigate' || /\.(html|js|css|webmanifest)$/i.test(u.pathname) || u.pathname === '/';
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const cached = await cache.match(req);
     const net = fetch(req).then((r) => {
       if (r && r.ok && r.type === 'basic') cache.put(req, r.clone()).catch(() => {});
       return r;
     }).catch(() => null);
+    if (isShellDoc) {
+      const fresh = await net;
+      if (fresh) return fresh;
+      const cached = await cache.match(req);
+      return cached || (req.mode === 'navigate' ? (await cache.match('./index.html')) : null) || Response.error();
+    }
+    const cached = await cache.match(req);
     if (cached) { e.waitUntil(net); return cached; }
     const fresh = await net;
-    return fresh || (req.mode === 'navigate' ? (await cache.match('./index.html')) : null) || Response.error();
+    return fresh || Response.error();
   })());
 });

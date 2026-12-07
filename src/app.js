@@ -16,7 +16,7 @@ const p = new URLSearchParams(location.search);
 let forceDemo = p.get('demo') === '1';
 if (p.has('api') || p.has('k')) {
  if (p.has('api')) st.s(LS.api,(p.get('api') || '').trim());
- if (p.has('k')) { st.s(LS.key,(p.get('k') || '').trim());p.delete('k');}
+ if (p.has('k')) { st.s(LS.key,(p.get('k') || '').trim());p.delete('k');if (st.g(LS.key)) { forceDemo = false;p.delete('demo');} }
  const q = p.toString();
  history.replaceState(null,'',`${location.pathname}${q ? `?${q}` : ''}${location.hash}`);
 }
@@ -25,7 +25,7 @@ const qv = rv === 'lite' ? 'text' : rv;
 const startView = VIEWS.includes(qv) ? qv : VIEWS.includes(st.g(LS.view)) ? st.g(LS.view) : '3d';
 let scenario = Math.max(0,Math.min(DEMO_SCENARIO_COUNT - 1,Number(p.get('step')) || 0));
 let cycling = p.get('cycle') !== '0';
-let raw = null,source = 'demo',data = null,selectedId = null,disconnected = false,fromCache = false,error = '';
+let raw = null,source = 'demo',prevSource = 'demo',data = null,selectedId = null,disconnected = false,fromCache = false,error = '';
 let manifest = { avatars: {} };
 const client = createOfficeClient({
  getConfig: () => ({ apiUrl: st.g(LS.api) || DEFAULT_OFFICE_API,viewKey: st.g(LS.key),forceDemo,authMode: st.g(LS.auth) || 'header' }),
@@ -54,9 +54,11 @@ const advDemo = () => { scenario = (scenario + 1) % DEMO_SCENARIO_COUNT;evi = (e
 async function load(adv = false,force = false) {
  if (client.getMode() === 'demo' && adv && cycling) advDemo();
  const r = await client.load({ force,scenario });
+ prevSource = source;
  source = r.source;disconnected = r.disconnected;fromCache = r.fromCache;error = r.error || '';
  if (r.raw) raw = r.raw;
  else if (!raw) raw = { version: 'next-1',at: 0,agents: [],nodes: [],tasks: [],alerts: [] };
+ if (source === 'public' && prevSource !== 'public') view.setEventMode('auto',false);
  render();
 }
 function render() {
@@ -91,7 +93,11 @@ $('nextBtn').addEventListener('click',() => { advDemo();raw = createDemoOfficeSn
 $('refreshBtn').addEventListener('click',() => load(false,true));
 $('dashBtn')?.addEventListener('click',() => dash.open('overview'));
 const dlg = $('authDialog');
-const resetConn = (api,key) => { forceDemo = false;st.s(LS.api,api);st.s(LS.key,key);client.clearCache();raw = null;disconnected = false;error = '';dlg.close();first = true;load(false,true);};
+const stripDemoParam = () => {
+ const u = new URLSearchParams(location.search);
+ if (u.has('demo')) { u.delete('demo');const q = u.toString();history.replaceState(null,'',`${location.pathname}${q ? `?${q}` : ''}${location.hash}`);}
+};
+const resetConn = (api,key) => { forceDemo = false;st.s(LS.api,api);st.s(LS.key,key);if (key) stripDemoParam();view.setEventMode('auto',false);client.clearCache();raw = null;disconnected = false;error = '';dlg.close();first = true;load(false,true);};
 $('lockBtn').addEventListener('click',() => { $('apiInput').value = st.g(LS.api) || DEFAULT_OFFICE_API;$('keyInput').value = st.g(LS.key);dlg.showModal ? dlg.showModal() : dlg.setAttribute('open','');});
 $('authForm').addEventListener('submit',(e) => { e.preventDefault();resetConn($('apiInput').value.trim(),$('keyInput').value.trim());});
 $('authCancel').addEventListener('click',() => dlg.close());
