@@ -25,6 +25,7 @@
         <button type="button" class="vp3d-btn" data-view="2d">Khu vực</button>
         <button type="button" class="vp3d-btn" data-view="text">Danh sách</button>
       </span>
+      <button type="button" id="dashBtn" class="vp3d-btn" title="Mở Dashboard điều hành NEXT">📊 Dashboard</button>
       <button type="button" id="refreshBtn" class="vp3d-btn" aria-label="Làm mới">↻</button>
       <button type="button" id="lockBtn" class="vp3d-btn">🔑 Kết nối</button>
     </span>
@@ -36,6 +37,7 @@
     <nav id="roster" class="vp3d-roster" aria-label="Đội 10 Agent NEXT"></nav>
   </main>
   <aside id="drawer" class="vp3d-drawer" hidden></aside>
+  <div id="dashModal" class="vp3d-dash-overlay" role="dialog" aria-modal="true" aria-label="Dashboard điều hành NEXT" hidden></div>
   <dialog id="authDialog" class="vp3d-dialog">
     <form id="authForm" method="dialog">
       <h2>Kết nối chỉ-đọc (M2)</h2>

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, '.pages-dist');
 const INCLUDE = [
-  'index.html', 'lite.html', 'styles.css', 'manifest.webmanifest', 'sw.js',
+  'index.html', 'lite.html', 'dashboard.html', 'styles.css', 'manifest.webmanifest', 'sw.js',
   '_headers', '_redirects', 'ASSETS_LICENSES.md', 'probe-3d-s8.html',
   'src', 'dist', 'vendor', 'assets',
 ];

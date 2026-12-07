@@ -15,9 +15,9 @@ test('verifier passes overall', () => {
   assert.equal(r.ok, true);
 });
 
-test('UI source stays under NEXT budget (160 KB raw / 64 KB gzip)', () => {
-  assert.equal(UI_BUDGET_BYTES, 163_840);
-  assert.equal(UI_GZIP_BUDGET_BYTES, 65_536);
+test('UI source stays under NEXT budget (192 KB raw / 72 KB gzip)', () => {
+  assert.equal(UI_BUDGET_BYTES, 196_608);
+  assert.equal(UI_GZIP_BUDGET_BYTES, 73_728);
   assert.ok(r.uiBytes > 0 && r.uiBytes < UI_BUDGET_BYTES, `${r.uiBytes} B`);
   assert.ok(r.uiGzipBytes > 0 && r.uiGzipBytes < UI_GZIP_BUDGET_BYTES, `${r.uiGzipBytes} B gzip`);
 });
@@ -65,6 +65,10 @@ test('M4 whiteboard uses real tasks/nodes without || 1 fallback and M5 sw.js byp
   const swSrc = readFileSync(join(root, 'sw.js'), 'utf8');
   assert.match(swSrc, /\/public\/office/);
   assert.match(swSrc, /searchParams\.has\('k'\)/);
+  assert.match(swSrc, /dashboard\.html/);
   const stagedSw = readFileSync(join(root, '.pages-dist/sw.js'), 'utf8');
   assert.equal(stagedSw, swSrc);
+  const dashHtml = readFileSync(join(root, '.pages-dist/dashboard.html'), 'utf8');
+  assert.doesNotMatch(dashHtml, /three\.module|GLTFLoader|DRACOLoader/);
+  assert.match(dashHtml, /createDashboardController/);
 });

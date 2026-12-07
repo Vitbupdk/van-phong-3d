@@ -40,7 +40,7 @@ catch { return false;}
 };
 const angDiff = (a,b) => { let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;return d < -Math.PI ? d + Math.PI * 2 : d;};
 export function createOfficeScene({
-container,perfHud,onSelectAgent,onFallback,
+container,perfHud,onSelectAgent,onOpenBoard,onFallback,
 initialDpr = IS_MOBILE ? 1.15 : 1.0,
 timeMode: initTime = 'auto',camPreset: initCam = 'wide',
 eventMode: initEvent = 'auto',
@@ -298,13 +298,18 @@ off.setLength(Math.max(controls.minDistance,Math.min(controls.maxDistance,off.le
 camera.position.copy(controls.target).add(off);controls.update();
 }
 const ray = new T.Raycaster();const ndc = new T.Vector2();
-let down = null;let lastHover = 0;
+let down = null;let lastHover = 0;let hoveredBoard = null;
 const on = (el,ev,fn,opt) => { el.addEventListener(ev,fn,opt);return () => el.removeEventListener(ev,fn,opt);};
-const hitAgent = (cx,cy) => {
+const hitTarget = (cx,cy) => {
 const r = canvas.getBoundingClientRect();
 ndc.set(((cx - r.left) / r.width) * 2 - 1,-((cy - r.top) / r.height) * 2 + 1);
 ray.setFromCamera(ndc,camera);
-return ray.intersectObjects(actors.map((a) => a.actor.root),true).find((h) => h.object.userData?.agentId)?.object.userData.agentId || null;
+const objs = [...actors.map((a) => a.actor.root),...(office.boardMeshes || [])];
+for (const h of ray.intersectObjects(objs,true)) {
+if (h.object.userData?.agentId) return { agentId: h.object.userData.agentId };
+if (h.object.userData?.boardId) return { boardId: h.object.userData.boardId };
+}
+return null;
 };
 const selectAgent = (id) => {
 selectedId = ROSTER_BY_ID[id] ? id : null;
@@ -316,16 +321,26 @@ on(canvas,'pointerdown',(e) => { camAnim = null;down = [e.clientX,e.clientY];}),
 on(canvas,'pointermove',(e) => {
 if (IS_MOBILE || e.buttons) return;
 const now = performance.now();if (now - lastHover < 90) return;lastHover = now;
-hoveredId = hitAgent(e.clientX,e.clientY);
-canvas.style.cursor = hoveredId ? 'pointer' : 'grab';
+const hit = hitTarget(e.clientX,e.clientY);
+hoveredId = hit?.agentId || null;
+hoveredBoard = hit?.boardId || null;
+office.setHoveredBoard?.(hoveredBoard);
+canvas.style.cursor = hoveredId || hoveredBoard ? 'pointer' : 'grab';
+canvas.title = hoveredBoard === 'whiteboard' ? 'Nhấn để mở Dashboard điều hành NEXT' : hoveredBoard === 'noticeboard' ? 'Nhấn để mở Cảnh báo & Hạ tầng' : '';
 }),
 on(canvas,'pointerup',(e) => {
 if (!down) return;const d = Math.hypot(e.clientX - down[0],e.clientY - down[1]);down = null;
 if (d > 6) return;
-const id = hitAgent(e.clientX,e.clientY);
-if (id) { selectAgent(id);focusAgent(id,false);onSelectAgent?.(id);}
+const hit = hitTarget(e.clientX,e.clientY);
+if (hit?.agentId) { selectAgent(hit.agentId);focusAgent(hit.agentId,false);onSelectAgent?.(hit.agentId);}
+else if (hit?.boardId) onOpenBoard?.(hit.boardId);
 }),
 ];
+const projectWorldPoint = (x,y,z) => {
+const r = canvas.getBoundingClientRect();
+const v = new T.Vector3(x,y,z).project(camera);
+return { x: r.left + (v.x * 0.5 + 0.5) * r.width,y: r.top + (-v.y * 0.5 + 0.5) * r.height,visible: v.z >= -1 && v.z <= 1 };
+};
 const aq = createAdaptiveQualityController({
 initialDpr: renderer.getPixelRatio(),lowDpr: IS_MOBILE ? 0.9 : (isLegacyGpu ? 0.72 : 0.80),fpsThreshold: 30,evalWindowMs: 2800,loadStartMs,
 onChange: ({ dpr }) => { usePost = false;renderer.setPixelRatio(dpr);fit();},
@@ -444,7 +459,7 @@ marker.geometry.dispose();markerMat.dispose();ringGeo.dispose();ringIMMat.dispos
 composer?.dispose?.();renderer.dispose();canvas.remove();
 }
 return {
-setData,selectAgent,zoomBy,resetCamera: () => setCameraPreset('wide'),setCameraPreset,focusAgent,
+setData,selectAgent,zoomBy,resetCamera: () => setCameraPreset('wide'),setCameraPreset,focusAgent,projectWorldPoint,
 setTimeMode(m,instant = false) {
 timeMode = m === 'day' || m === 'night' ? m : 'auto';
 const n = isNight();

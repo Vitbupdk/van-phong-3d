@@ -194,10 +194,19 @@ scrTex.needsUpdate = true;
 };
 drawScreens(0);
 const [wallC,wg] = mkCan(1024,512);const wallTex = keep(mkTex(wallC));
-group.add(new T.Mesh(keep(mergeAtlasQuads([
-{ w: 2.02,h: 1.02,x: -0.95,y: 1.66,z: -4.308,col: 0,row: 0 },
-{ w: 1.16,h: 0.88,x: 1.68,y: 1.64,z: -4.305,col: 1,row: 0 },
-],2,1,0.006)),keep(new T.MeshBasicMaterial({ map: wallTex,toneMapped: false }))));
+const wallMat = keep(new T.MeshBasicMaterial({ map: wallTex,toneMapped: false }));
+const wbMesh = new T.Mesh(keep(mergeAtlasQuads([{ w: 2.02,h: 1.02,x: -0.95,y: 1.66,z: -4.308,col: 0,row: 0 }],2,1,0.006)),wallMat);
+wbMesh.userData = { boardId: 'whiteboard' };
+const nbMesh = new T.Mesh(keep(mergeAtlasQuads([{ w: 1.16,h: 0.88,x: 1.68,y: 1.64,z: -4.305,col: 1,row: 0 }],2,1,0.006)),wallMat);
+nbMesh.userData = { boardId: 'noticeboard' };
+const boardHover = new T.Mesh(keep(new T.BoxGeometry(1,1,0.03)),keep(new T.MeshBasicMaterial({ color: 0x0ea5e9,transparent: true,opacity: 0.16,depthWrite: false,toneMapped: false })));
+boardHover.visible = false;
+group.add(wbMesh,nbMesh,boardHover);
+function setHoveredBoard(id) {
+if (id === 'whiteboard') { boardHover.position.set(-0.95,1.66,-4.296);boardHover.scale.set(2.06,1.06,1);boardHover.visible = true;}
+else if (id === 'noticeboard') { boardHover.position.set(1.68,1.64,-4.293);boardHover.scale.set(1.20,0.92,1);boardHover.visible = true;}
+else boardHover.visible = false;
+}
 const brand = new T.Mesh(keep(new T.PlaneGeometry(2.14,0.31)),keep(new T.MeshBasicMaterial({ map: keep(makePill(560,86,'#2b2f35','#b5b1a8','#f2f0ea','✦  MUSE NEXT · STUDIO 3D  ✦',32)),toneMapped: false })));
 brand.position.set(0.38,2.48,-4.31);group.add(brand);
 function updateWhiteboard(data,evLabel,night) {
@@ -223,8 +232,10 @@ wg.fillStyle = '#e5e8e6';wg.beginPath();wg.roundRect(22,266,468,76,16);wg.fill()
 wg.fillStyle = '#23272d';wg.font = `800 22px ${FONT}`;wg.fillText(`▶ ${evLabel}`,38,305);
 wg.fillStyle = '#525860';wg.font = `700 20px ${FONT}`;wg.fillText(`⏰ ${getVietnamRhythm()}`,26,392);
 const st = data?.counts?.states || {};
-wg.fillStyle = '#4e6657';wg.font = `800 21px ${FONT}`;
-wg.fillText(`● Làm: ${st.working || 0}   ● QA: ${st.reviewing || 0}   ● Rảnh: ${st.idle || 0}`,26,452);
+wg.fillStyle = '#4e6657';wg.font = `800 20px ${FONT}`;
+wg.fillText(`● Làm: ${st.working || 0}  ● QA: ${st.reviewing || 0}  ● Rảnh: ${st.idle || 0}`,26,452);
+wg.fillStyle = '#2f4539';wg.beginPath();wg.roundRect(334,424,162,48,12);wg.fill();
+wg.fillStyle = '#f4f7f5';wg.font = `800 16px ${FONT}`;wg.textAlign = 'center';wg.fillText('📊 Dashboard ↗',415,448);wg.textAlign = 'left';
 wg.fillStyle = '#cbc6bc';wg.fillRect(512,0,512,512);
 wg.fillStyle = '#2b2f35';wg.fillRect(528,18,480,70);
 wg.fillStyle = '#ece9e2';wg.font = `800 28px ${FONT}`;wg.fillText('📌 BẢNG THÔNG BÁO',554,54);
@@ -240,7 +251,7 @@ const pcOk = nMap.pc?.state !== 'down';const mOk = nMap.mate20x?.state !== 'down
 wg.font = `800 23px ${FONT}`;
 wg.fillStyle = pcOk ? '#354a3e' : '#8c5050';wg.fillText(`● PC Nhà: ${pcOk ? 'ONLINE' : 'OFFLINE'}`,568,352);
 wg.fillStyle = mOk ? '#354a3e' : '#8c5050';wg.fillText(`● Mate 20X: ${mOk ? '24/7 OK' : 'OFFLINE'}`,568,404);
-wg.fillStyle = '#565c64';wg.font = `700 18px ${FONT}`;wg.fillText('Chỉ đọc · Duyệt trên Telegram',568,450);
+wg.fillStyle = '#0369a1';wg.font = `800 18px ${FONT}`;wg.fillText('📊 Nhấn xem chi tiết · Telegram ↗',568,450);
 wallTex.needsUpdate = true;
 }
 const zones = [
@@ -382,5 +393,5 @@ if (t - lastScr > 0.3) { lastScr = t;drawScreens(t);}
 const sn = nb > 0.5 ? 1 : 0;
 if (sn !== lastSkyN || t - lastSky > 0.65) { lastSkyN = sn;lastSky = t;sky.draw(nb,t);}
 }
-return { group,isLoaded: () => roomLoaded,updateWhiteboard,update,dispose() { for (const d of disp) d?.dispose?.();group.clear();} };
+return { group,boardMeshes: [wbMesh,nbMesh],setHoveredBoard,isLoaded: () => roomLoaded,updateWhiteboard,update,dispose() { for (const d of disp) d?.dispose?.();group.clear();} };
 }

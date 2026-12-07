@@ -231,7 +231,7 @@ export function normalizeBoardData(raw,{ mode = 'public',nowSec = nowSeconds(),i
  if (isNext) {
   for (const t of d.tasks) {
    const col = t.stage === 'open' ? 'open' : t.stage === 'done' ? 'done' : /qa|approval|blocked/.test(t.stage) || t.state === B ? 'review_blocked' : 'doing';
-   const it = { id: t.ref,ref: t.ref,kind: t.kind,stage: t.stage,title: `${t.kind} · ${t.stage}`,status: t.state || t.stage,assignee: t.owner || null,qa: t.qa || null,verified_state: col === 'done' ? 'verified' : 'claimed',column: col,qaFail: t.qaResult === 'fail',andon: t.state === B || t.qaResult === 'fail',updatedAtSec: secOf(t.updatedAt) };
+   const it = { id: t.ref,ref: t.ref,kind: t.kind,stage: t.stage,title: `${t.kind} · ${t.stage}`,status: t.state || t.stage,assignee: t.owner || null,qa: t.qa || null,qaResult: t.qaResult || 'pending',verified_state: col === 'done' ? 'verified' : 'claimed',column: col,qaFail: t.qaResult === 'fail',andon: t.state === B || t.qaResult === 'fail',updatedAtSec: secOf(t.updatedAt) };
    tasksByColumn[col].push(it);tasks.push(it);
   }
  } else {

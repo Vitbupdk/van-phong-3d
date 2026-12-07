@@ -7,7 +7,7 @@ export const VIEWS = ['3d','2d','text'];
 const CAM_CYCLE = ['wide','close','life3b','pantry','highfive'];
 export function createOfficeView({
  root,view = '3d',perf = false,timeMode = 'auto',camPreset = 'wide',
- eventMode = 'auto',manifest,onSelectAgent,onViewChange,
+ eventMode = 'auto',manifest,onSelectAgent,onOpenBoard,onViewChange,
 } = {}) {
  const stage = h('div',{ class: 'vp3d-stage' });
  const btn = (label,title,fn) => h('button',{ type: 'button',class: 'vp3d-ctl',title,'aria-label': title,onclick: fn },label);
@@ -67,6 +67,7 @@ export function createOfficeView({
     container: stage,perfHud: hud,timeMode: curTime,
     camPreset: CAM_CYCLE[camIdx],eventMode: curEvent,
     onSelectAgent: select,
+    onOpenBoard,
     onTimeChange: (_m,night) => { timeBtn.textContent = night ? '☾' : '☼';viewport.dataset.theme = night ? 'night' : 'day';},
     onEventChange: (ev) => syncEvtBtns(ev),
     onFallback: (r) => { reason = r;scene = null;setView('2d');},
@@ -99,6 +100,7 @@ export function createOfficeView({
   setManifest(m) { manifest = m;if (!scene) render();},
   select(id) { selectedId = id;scene ? scene.selectAgent(id) : render();},
   focusAgent(id,instant) { scene?.focusAgent(id,instant);},
+  projectWorldPoint(x,y,z) { return scene?.projectWorldPoint?.(x,y,z) || null;},
   setCameraPreset(name,instant) { scene?.setCameraPreset(name,instant);},
   setTimeMode(m,instant) { curTime = m;scene?.setTimeMode(m,instant);},
   setEventMode,togglePerf,

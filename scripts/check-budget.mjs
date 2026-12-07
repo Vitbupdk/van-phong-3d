@@ -5,9 +5,9 @@ import { gzipSync } from 'node:zlib';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-// NEXT stylized-realistic 9-zone / 10-agent / 8-state UI source gates (raw <= 160 KB, gzip <= 64 KB)
-export const UI_BUDGET_BYTES = 163_840;
-export const UI_GZIP_BUDGET_BYTES = 65_536;
+// NEXT stylized-realistic 9-zone / 10-agent / 8-state + Dashboard UI source gates (raw <= 192 KB, gzip <= 72 KB)
+export const UI_BUDGET_BYTES = 196_608;
+export const UI_GZIP_BUDGET_BYTES = 73_728;
 export const BUNDLES = ['dist/probe-3d-s8.bundle.js', 'dist/vp3d-space.bundle.js'];
 export const LEGACY_FILES = [
   'probe-350-target.html', 'probe-350-target.js', 'probe-350-target.png',
@@ -90,7 +90,7 @@ export function verifyProject(rootDir) {
 
   // 4. Secrets / local paths / CDN / iframe hygiene
   const scanned = [
-    'index.html', 'styles.css', 'manifest.webmanifest', 'probe-3d-s8.html',
+    'index.html', 'lite.html', 'dashboard.html', 'styles.css', 'manifest.webmanifest', 'probe-3d-s8.html',
     ...listDir(root, 'src', (f) => f.endsWith('.js')),
     ...listDir(root, 'dist', (f) => f.endsWith('.js')),
     ...listDir(root, 'docs', (f) => f.endsWith('.md')),

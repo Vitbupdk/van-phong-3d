@@ -3,6 +3,7 @@ import { DEMO_ROTATE_MS,POLL_PUBLIC_MS,OFFICE_CACHE_TTL_MS,DEFAULT_OFFICE_API,RO
 import { createOfficeClient,createDemoOfficeSnapshot,DEMO_SCENARIO_COUNT,normalizeBoardData,createPoller } from './data-adapter.js';
 import { createOfficeView,VIEWS } from './office-view.js';
 import { renderStale,renderAndon,renderRoster,renderDrawer } from './ui-parts.js';
+import { createDashboardController } from './dashboard.js';
 import { formatAge } from './perf-hud.js';
 const LS = { key:'vp3d.officeKey',api:'vp3d.officeApi',view:'vp3d.view',auth:'vp3d.authMode' };
 const st = {
@@ -30,10 +31,18 @@ const client = createOfficeClient({
  getConfig: () => ({ apiUrl: st.g(LS.api) || DEFAULT_OFFICE_API,viewKey: st.g(LS.key),forceDemo,authMode: st.g(LS.auth) || 'header' }),
  storage: st.r(),cacheTtlMs: OFFICE_CACHE_TTL_MS,
 });
+const dash = createDashboardController({
+ container: $('dashModal'),
+ mode: 'modal',
+ standaloneUrl: './dashboard',
+ onSelectAgent: (id) => { dash.close();select(id);view.focusAgent(id,false);},
+ onRefresh: () => load(false,true),
+});
 const view = createOfficeView({
  root: $('office'),view: startView,perf: p.get('perf') === '1',
  timeMode: p.get('time') || 'auto',camPreset: p.get('cam') || 'wide',eventMode: p.get('event') || 'auto',manifest,
  onSelectAgent: (id) => select(id),
+ onOpenBoard: (boardId) => dash.open(boardId === 'noticeboard' ? 'alerts' : 'overview'),
  onViewChange: (v,r) => {
   for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed',String(b.dataset.view === v));
   if (r) $('status').textContent = `3D không khả dụng (${r}) — đã chuyển sang 2D.`;
@@ -63,6 +72,7 @@ function render() {
   : (data ? (isDemo ? `${data.scenarioLabel} · Chỉ đọc` : `Cập nhật ${formatAge(data.dataAgeSec)} trước${fromCache ? ' · đệm 20s' : ''} · Chỉ đọc`) : 'Đang tải…');
  renderStale($('stale'),data);renderAndon($('andon'),data);
  view.setData(data,'public');
+ dash.setData(data,manifest);
  renderRoster($('roster'),data,{ manifest,selectedId,onSelect: select });
  renderDrawer($('drawer'),selectedId && data?.agents.find((a) => a.agent_id === selectedId),{ manifest,mode: 'public',onClose: () => select(null),onFocus: (id) => view.focusAgent(id) });
 }
@@ -79,13 +89,18 @@ for (const b of document.querySelectorAll('[data-view]')) {
 $('cycleBtn').addEventListener('click',() => { cycling = !cycling;render();});
 $('nextBtn').addEventListener('click',() => { advDemo();raw = createDemoOfficeSnapshot(scenario);render();});
 $('refreshBtn').addEventListener('click',() => load(false,true));
+$('dashBtn')?.addEventListener('click',() => dash.open('overview'));
 const dlg = $('authDialog');
 const resetConn = (api,key) => { forceDemo = false;st.s(LS.api,api);st.s(LS.key,key);client.clearCache();raw = null;disconnected = false;error = '';dlg.close();first = true;load(false,true);};
 $('lockBtn').addEventListener('click',() => { $('apiInput').value = st.g(LS.api) || DEFAULT_OFFICE_API;$('keyInput').value = st.g(LS.key);dlg.showModal ? dlg.showModal() : dlg.setAttribute('open','');});
 $('authForm').addEventListener('submit',(e) => { e.preventDefault();resetConn($('apiInput').value.trim(),$('keyInput').value.trim());});
 $('authCancel').addEventListener('click',() => dlg.close());
 $('authForget').addEventListener('click',() => resetConn('',''));
-document.addEventListener('keydown',(e) => { if (e.key === 'Escape' && selectedId) select(null);});
+document.addEventListener('keydown',(e) => {
+ if (e.key !== 'Escape') return;
+ if (dash.isOpen()) dash.close();
+ else if (selectedId) select(null);
+});
 addEventListener('offline',() => { if (client.getMode() === 'public') { disconnected = true;error = 'Mất kết nối mạng';render();} });
 addEventListener('online',() => { if (client.getMode() === 'public') load(false,true);});
 fetch('./assets/avatars/manifest.json',{ cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { if (m?.avatars) { manifest = m;view.setManifest(m);render();} }).catch(() => {});
@@ -102,6 +117,11 @@ window.__VP3D_APP__ = {
  togglePerf: (v) => view.togglePerf(v),
  refresh: (f = true) => load(false,f),
  select,
+ openDashboard: (t = 'overview') => dash.open(t),
+ closeDashboard: () => dash.close(),
+ isDashboardOpen: () => dash.isOpen(),
+ getDashboardTab: () => dash.getTab(),
+ projectWorldPoint: (x,y,z) => view.projectWorldPoint(x,y,z),
 };
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('./sw.js').catch(() => {});
 poller.start();

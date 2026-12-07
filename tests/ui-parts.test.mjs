@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { renderDrawer, renderStale } from '../src/ui-parts.js';
 import { renderFallbackView } from '../src/fallback-view.js';
 import { createDemoOfficeSnapshot, normalizeBoardData } from '../src/data-adapter.js';
+import { createDashboardController, filterDashboardTasks } from '../src/dashboard.js';
 
 function withFakeDom(fn) {
   const prevDoc = globalThis.document;
@@ -14,12 +15,13 @@ function withFakeDom(fn) {
     constructor(tag) {
       this.tagName = tag;
       this.attrs = {};
+      this.listeners = {};
       this.children = [];
       this.hidden = false;
       this.className = '';
     }
     setAttribute(k, v) { this.attrs[k] = v; }
-    addEventListener() {}
+    addEventListener(ev, fn) { this.listeners[ev] = fn; }
     append(...items) { this.children.push(...items); }
     replaceChildren(...items) { this.children = items; }
   }
@@ -164,4 +166,61 @@ test('Cloudflare Pages config and standalone zero-Three.js lite.html are present
   assert.match(wrangler, /pages_build_output_dir\s*=\s*"\.pages-dist"/);
   assert.doesNotMatch(wrangler, /^\s*(account_id|secret|token|api_token)\s*=/im);
   assert.doesNotMatch(lite, /three\.module\.js|scene3d\.js|importmap/i, 'lite.html must not load Three.js');
+});
+
+test('filterDashboardTasks and createDashboardController support KPI, Kanban, Agents, Alerts and board wiring', () => {
+  const raw = createDemoOfficeSnapshot(1, 1_800_000_000);
+  const data = normalizeBoardData(raw, { mode: 'public', nowSec: 1_800_000_000, isLive: true });
+  const extOnly = filterDashboardTasks(data.tasks, { kind: 'EXT', query: '' });
+  assert.ok(extOnly.length > 0);
+  assert.ok(extOnly.every((t) => t.kind === 'EXT'));
+  const hit = filterDashboardTasks(data.tasks, { kind: 'ALL', query: 'Vit' });
+  assert.ok(hit.some((t) => t.assignee === 'Vit'));
+
+  withFakeDom((makeEl) => {
+    const container = makeEl();
+    let picked = null;
+    const ctrl = createDashboardController({
+      container,
+      mode: 'modal',
+      onSelectAgent: (id) => { picked = id; },
+    });
+    assert.equal(container.hidden, true);
+    assert.equal(ctrl.isOpen(), false);
+    ctrl.setData(data);
+    ctrl.open('overview');
+    assert.equal(container.hidden, false);
+    assert.equal(ctrl.isOpen(), true);
+    const overviewTxt = flattenText(container);
+    assert.match(overviewTxt, /Dashboard Điều hành · NEXT/);
+    assert.match(overviewTxt, /Chờ anh duyệt/);
+    assert.match(overviewTxt, /Bảng việc \(Kanban\)/);
+    assert.match(overviewTxt, /Chị Bẹp/);
+
+    ctrl.setTab('alerts');
+    const alertsTxt = flattenText(container);
+    assert.match(alertsTxt, /Hạ tầng & Cổng kiểm tra/);
+    assert.match(alertsTxt, /PC nhà/);
+    assert.match(alertsTxt, /Mate 20X/);
+
+    ctrl.setTab('agents');
+    const agentBtns = [];
+    const walk = (n) => {
+      if (!n || typeof n !== 'object') return;
+      if (n.tagName === 'button' && String(n.className || '').includes('vp3d-dash-acard')) agentBtns.push(n);
+      for (const c of n.children || []) walk(c);
+    };
+    walk(container);
+    assert.equal(agentBtns.length, 10);
+    agentBtns[0].listeners.click();
+    assert.equal(picked, 'Bep');
+    assert.equal(ctrl.isOpen(), false);
+  });
+
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const officeSrc = readFileSync(join(root, 'src/office-m1.js'), 'utf8');
+  const sceneSrc = readFileSync(join(root, 'src/scene3d.js'), 'utf8');
+  assert.match(officeSrc, /boardId:\s*'whiteboard'/);
+  assert.match(officeSrc, /boardId:\s*'noticeboard'/);
+  assert.match(sceneSrc, /onOpenBoard\?\.\(hit\.boardId\)/);
 });
