@@ -229,7 +229,7 @@ else if (st === 'waiting_operator' && !noticeTaken) { noticeTaken = true;sendTo(
 else if (st === 'quota_locked' && !napTaken) { napTaken = true;sendTo(a,SPECIAL_SPOTS.nap_bed.pos,st,'nap',true,0.37,'💤 Hết hạn mức · ngủ trưa',instant);}
 else if (st === 'blocked') sendTo(a,a.home,st,'blocked',true,0.44,tag,instant);
 else if (st === 'offline') sendTo(a,a.home,st,'idle',true,0.44,'Ngoại tuyến',instant);
-else sendTo(a,a.home,st,st === 'queued' ? 'queued' : 'working',true,0.44,a.id === 'Bep' ? 'T-12 · Lập kế hoạch' : tag,instant);
+else sendTo(a,a.home,st,st === 'queued' ? 'queued' : 'working',true,0.44,!data?.isLive && !info?.taskRef && a.id === 'Bep' ? 'T-12 · Lập kế hoạch' : tag,instant);
 }
 }
 const idleCount = actors.filter((a) => a.state === 'idle').length;
@@ -404,11 +404,16 @@ if (a.id === selectedId) marker.position.set(p.x,0.026,p.z);
 ringIM.instanceMatrix.needsUpdate = true;
 if (ringIM.instanceColor) ringIM.instanceColor.needsUpdate = true;
 shIM.instanceMatrix.needsUpdate = true;
+const tr = data?.transfer;
+const srcId = tr?.from || actors.find((a) => (a.state === 'working' || a.state === 'reviewing') && a.id !== 'QA' && !a.meta.isDevice)?.id;
 office.update(time,nightBlend,eventMode,amp,{
 pingPongActive: ppCount >= 2,
 pantryChatActive: panCount >= 2,
 napActive: napOn,
 remoteOffline: byId.AntiWork?.state === 'offline',
+dossierActive: !data?.isLive || Boolean(tr || actors.some((a) => a.state === 'working' || a.state === 'reviewing')),
+dossierFrom: srcId && byId[srcId] ? byId[srcId].home.slice(0,2) : [0.55,-0.55],
+dossierTo: byId.QA ? byId.QA.home.slice(0,2) : [4.82,-2.72],
 });
 if (camAnim) {
 const ck = Math.min(1,1 - Math.exp(-dt * 6));

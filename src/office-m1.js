@@ -205,10 +205,14 @@ wg.fillStyle = night ? '#ece8df' : '#f4f2ec';wg.fillRect(0,0,512,512);
 wg.fillStyle = '#2f343a';wg.fillRect(0,0,512,74);
 wg.fillStyle = '#f2f0ea';wg.font = `800 26px ${FONT}`;wg.textAlign = 'left';wg.textBaseline = 'middle';
 wg.fillText('KẾ HOẠCH CHỊ BẸP · 10 AGENT',20,38);
-for (const [ref,txt,col,rot,nx,ny] of [
+const notes = data?.tasks?.length ? data.tasks.slice(0,4).map((t,i) => {
+const c = t.qaResult === 'fail' ? ['#f2e4e4','QA FAIL'] : t.stage === 'qa' ? ['#dde3de','Đang QA'] : t.stage === 'approval' ? ['#e7e3da','Chờ duyệt'] : t.stage === 'done' ? ['#dde3de','Xong ✓'] : ['#e2e5e8',t.kind];
+return [t.ref,c[1],c[0],(i % 2 ? 0.025 : -0.025),24 + i * 122,107];
+}) : [
 ['T-12','UI 3D','#ebe7dd',-0.03,24,108],['T-15','Nghiên cứu','#e2e5e8',0.02,146,106],
 ['T-10','QA ĐẠT ✓','#dde3de',-0.02,268,108],['T-11','Chờ duyệt','#e7e3da',0.03,388,106],
-]) {
+];
+for (const [ref,txt,col,rot,nx,ny] of notes) {
 wg.save();wg.translate(nx + 48,ny + 58);wg.rotate(rot);
 wg.fillStyle = 'rgba(20,24,30,.10)';wg.fillRect(-44,-46,96,108);
 wg.fillStyle = col;wg.fillRect(-48,-50,96,108);
@@ -224,15 +228,18 @@ wg.fillText(`● Làm: ${st.working || 0}   ● QA: ${st.reviewing || 0}   ● R
 wg.fillStyle = '#cbc6bc';wg.fillRect(512,0,512,512);
 wg.fillStyle = '#2b2f35';wg.fillRect(528,18,480,70);
 wg.fillStyle = '#ece9e2';wg.font = `800 28px ${FONT}`;wg.fillText('📌 BẢNG THÔNG BÁO',554,54);
-const wn = st.waiting_operator || 1;const bn = st.blocked || 1;
+const wn = st.waiting_operator ?? 0;const bn = st.blocked ?? 0;
 wg.fillStyle = '#f2efe8';wg.beginPath();wg.roundRect(540,114,456,154,16);wg.fill();
 wg.fillStyle = '#8c5050';wg.beginPath();wg.arc(602,190,38,0,6.29);wg.fill();
 wg.fillStyle = '#f6f4ef';wg.font = `900 38px ${FONT}`;wg.textAlign = 'center';wg.fillText(String(wn + bn),602,192);
 wg.textAlign = 'left';wg.fillStyle = '#383d44';wg.font = `800 24px ${FONT}`;wg.fillText(`Chờ duyệt: ${wn}`,660,168);
 wg.fillStyle = '#5c6168';wg.fillText(`Cảnh báo kẹt: ${bn}`,660,212);
 wg.fillStyle = '#e7ebe8';wg.beginPath();wg.roundRect(540,294,456,186,16);wg.fill();
-wg.fillStyle = '#354a3e';wg.font = `800 23px ${FONT}`;
-wg.fillText('● PC Nhà: ONLINE',568,352);wg.fillText('● Mate 20X: 24/7 OK',568,404);
+const nMap = Object.fromEntries((data?.nodes || []).map((n) => [n.id,n]));
+const pcOk = nMap.pc?.state !== 'down';const mOk = nMap.mate20x?.state !== 'down';
+wg.font = `800 23px ${FONT}`;
+wg.fillStyle = pcOk ? '#354a3e' : '#8c5050';wg.fillText(`● PC Nhà: ${pcOk ? 'ONLINE' : 'OFFLINE'}`,568,352);
+wg.fillStyle = mOk ? '#354a3e' : '#8c5050';wg.fillText(`● Mate 20X: ${mOk ? '24/7 OK' : 'OFFLINE'}`,568,404);
 wg.fillStyle = '#565c64';wg.font = `700 18px ${FONT}`;wg.fillText('Chỉ đọc · Duyệt trên Telegram',568,450);
 wallTex.needsUpdate = true;
 }
@@ -352,8 +359,11 @@ const ph = (t * 2.1) % 2;const dir = ph < 1 ? ph : 2 - ph;
 ppBall.position.set(4.88 + Math.sin(t * 4.2) * 0.16,0.79 + Math.abs(Math.sin(dir * Math.PI * 2)) * 0.26,2.30 + dir * 1.36);
 }
 const df = (t * 0.24) % 1;
-dossier.visible = evMode !== 'qafail' && evMode !== 'standup' && evMode !== 'trio' && df < 0.55;
-if (dossier.visible) { const u = df / 0.55;dossier.position.set(0.55 + 3.65 * u,1.05 + Math.sin(u * Math.PI) * 1.15,-0.55 - 1.9 * u);dossier.rotation.set(0.2 * Math.sin(u * 8),u * 6.283,0.15);}
+dossier.visible = fl.dossierActive !== false && evMode !== 'qafail' && evMode !== 'standup' && evMode !== 'trio' && df < 0.55;
+if (dossier.visible) {
+const u = df / 0.55;const [fx,fz] = fl.dossierFrom || [0.55,-0.55];const [tx,tz] = fl.dossierTo || [4.82,-2.72];
+dossier.position.set(fx + (tx - fx) * u,1.05 + Math.sin(u * Math.PI) * 1.15,fz + (tz - fz) * u);dossier.rotation.set(0.2 * Math.sin(u * 8),u * 6.283,0.15);
+}
 const isFail = evMode === 'qafail';const isPass = evMode === 'highfive';
 qaBeaconMat.color.set(isFail ? (Math.sin(t * 7) > -0.1 ? 0xc25560 : 0x6b2832) : isPass ? 0x6fa889 : 0x5f8f76);
 qaBeacon.scale.setScalar(isFail ? 1 + 0.18 * Math.abs(Math.sin(t * 7)) : isPass ? 1.18 : 1);

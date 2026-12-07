@@ -56,3 +56,15 @@ test('mergeBoxGeometries produces one indexed geometry with position/normal/colo
   assert.ok(Math.abs(g.boundingBox.max.z - 1) < 1e-6);
   assert.ok(Math.abs(g.boundingBox.max.x - 2.25) < 1e-6);
 });
+
+test('M4 whiteboard uses real tasks/nodes without || 1 fallback and M5 sw.js bypasses API & ?k=', () => {
+  const officeSrc = readFileSync(join(root, 'src/office-m1.js'), 'utf8');
+  assert.doesNotMatch(officeSrc, /waiting_operator\s*\|\|\s*1/);
+  assert.match(officeSrc, /data\?\.nodes/);
+  assert.match(officeSrc, /data\?\.tasks\?\.length/);
+  const swSrc = readFileSync(join(root, 'sw.js'), 'utf8');
+  assert.match(swSrc, /\/public\/office/);
+  assert.match(swSrc, /searchParams\.has\('k'\)/);
+  const stagedSw = readFileSync(join(root, '.pages-dist/sw.js'), 'utf8');
+  assert.equal(stagedSw, swSrc);
+});

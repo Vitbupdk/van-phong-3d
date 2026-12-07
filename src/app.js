@@ -103,4 +103,5 @@ window.__VP3D_APP__ = {
  refresh: (f = true) => load(false,f),
  select,
 };
+if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('./sw.js').catch(() => {});
 poller.start();

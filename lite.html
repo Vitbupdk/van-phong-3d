@@ -114,6 +114,7 @@
     addEventListener('online', () => { if (client.getMode() === 'public') load(false, true); });
     fetch('./assets/avatars/manifest.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => { if (m?.avatars) { manifest = m; render(); } }).catch(() => {});
     window.__VP3D_LITE__ = { refresh: (force = true) => load(false, force), getState: () => ({ source, disconnected, fromCache, error }) };
+    if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('./sw.js').catch(() => {});
     poller.start();
   </script>
 </body>
