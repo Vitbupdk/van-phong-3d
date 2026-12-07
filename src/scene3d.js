@@ -330,7 +330,8 @@ canvas.title = hoveredBoard === 'whiteboard' ? 'Nhấn để mở Dashboard đi�
 }),
 on(canvas,'pointerup',(e) => {
 if (!down) return;const d = Math.hypot(e.clientX - down[0],e.clientY - down[1]);down = null;
-if (d > 6) return;
+const maxMove = e.pointerType === 'touch' ? 14 : 6;
+if (d > maxMove) return;
 const hit = hitTarget(e.clientX,e.clientY);
 if (hit?.agentId) { selectAgent(hit.agentId);focusAgent(hit.agentId,false);onSelectAgent?.(hit.agentId);}
 else if (hit?.boardId) onOpenBoard?.(hit.boardId);

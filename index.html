@@ -8,7 +8,7 @@
   <title>Văn phòng 3D · Đội NEXT</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=m6d" />
   <style>html,body{margin:0;min-height:100%;overflow-x:hidden;background:#e8f1fb}</style>
   <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js"}}</script>
 </head>
@@ -56,7 +56,7 @@
       </div>
     </form>
   </dialog>
-  <script type="module" src="./src/app.js"></script>
-  <script>addEventListener('load',function(){if(window.__VP3D_APP__)return;var p=new URLSearchParams(location.search),ls=null;try{ls=localStorage}catch(e){}if(p.has('api')&&ls)ls.setItem('vp3d.officeApi',(p.get('api')||'').trim());if(p.has('k')&&ls){ls.setItem('vp3d.officeKey',(p.get('k')||'').trim());p.delete('k');var q=p.toString();history.replaceState(null,'',location.pathname+(q?'?'+q:'')+location.hash);}var k=(ls&&ls.getItem('vp3d.officeKey'))||'';var a=(ls&&ls.getItem('vp3d.officeApi'))||'';window.__VP3D_SPACE_CONFIG__={target:document.body,officeApi:a,viewKey:k,demo:p.get('demo')==='1'||!k,view:p.get('view')==='lite'?'text':(p.get('view')||'3d'),timeMode:p.get('time')||(ls&&ls.getItem('vp3d.timeMode'))||'day',camPreset:p.get('cam')||'wide',eventMode:p.get('event')||'auto',liteUrl:'./lite'};var s=document.createElement('script');s.src='./dist/vp3d-space.bundle.js';document.body.appendChild(s);});</script>
+  <script type="module" src="./src/app.js?v=m6d"></script>
+  <script>addEventListener('load',function(){if(window.__VP3D_APP__)return;var p=new URLSearchParams(location.search),ls=null;try{ls=localStorage}catch(e){}if(p.has('api')&&ls)ls.setItem('vp3d.officeApi',(p.get('api')||'').trim());if(p.has('k')&&ls){ls.setItem('vp3d.officeKey',(p.get('k')||'').trim());p.delete('k');var q=p.toString();history.replaceState(null,'',location.pathname+(q?'?'+q:'')+location.hash);}var k=(ls&&ls.getItem('vp3d.officeKey'))||'';var a=(ls&&ls.getItem('vp3d.officeApi'))||'';window.__VP3D_SPACE_CONFIG__={target:document.body,officeApi:a,viewKey:k,demo:p.get('demo')==='1'||!k,view:p.get('view')==='lite'?'text':(p.get('view')||'3d'),timeMode:p.get('time')||(ls&&ls.getItem('vp3d.timeMode'))||'day',camPreset:p.get('cam')||'wide',eventMode:p.get('event')||'auto',liteUrl:'./lite'};var s=document.createElement('script');s.src='./dist/vp3d-space.bundle.js?v=m6d';document.body.appendChild(s);});</script>
 </body>
 </html>

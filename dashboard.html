@@ -8,7 +8,7 @@
   <title>Dashboard Điều hành · Đội NEXT</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./assets/icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=m6d" />
 </head>
 <body class="vp3d vp3d-app vp3d-dash-page">
   <header class="vp3d-topbar">
@@ -45,8 +45,8 @@
   <script type="module">
     // Standalone improved Dashboard entry (zero Three.js / WebGL / GLB).
     import { POLL_PUBLIC_MS, DEMO_ROTATE_MS, OFFICE_CACHE_TTL_MS, DEFAULT_OFFICE_API, ROSTER_BY_ID } from './src/constants.js';
-    import { createOfficeClient, DEMO_SCENARIO_COUNT, normalizeBoardData, createPoller } from './src/data-adapter.js';
-    import { createDashboardController } from './src/dashboard.js';
+    import { createOfficeClient, DEMO_SCENARIO_COUNT, normalizeBoardData, createPoller } from './src/data-adapter.js?v=m6d';
+    import { createDashboardController } from './src/dashboard.js?v=m6d';
     import { renderStale, renderDrawer } from './src/ui-parts.js';
     import { formatAge } from './src/perf-hud.js';
 

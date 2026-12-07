@@ -1,5 +1,5 @@
-const CACHE = 'vp3d-next-m6-v3';
-const SHELL = ['./', './index.html', './lite.html', './dashboard.html', './styles.css', './manifest.webmanifest', './assets/icon.svg', './assets/avatars/manifest.json'];
+const CACHE = 'vp3d-next-m6-v4';
+const SHELL = ['./', './index.html', './lite.html', './dashboard.html', './styles.css', './styles.css?v=m6d', './manifest.webmanifest', './assets/icon.svg', './assets/avatars/manifest.json'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting()));
 });
@@ -14,7 +14,7 @@ self.addEventListener('fetch', (e) => {
   const isShellDoc = req.mode === 'navigate' || /\.(html|js|css|webmanifest)$/i.test(u.pathname) || u.pathname === '/';
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const net = fetch(req).then((r) => {
+    const net = fetch(req, isShellDoc ? { cache: 'no-cache' } : undefined).then((r) => {
       if (r && r.ok && r.type === 'basic') cache.put(req, r.clone()).catch(() => {});
       return r;
     }).catch(() => null);

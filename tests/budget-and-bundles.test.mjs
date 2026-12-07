@@ -39,7 +39,7 @@ test('probe-3d-s8.html is a single classic script page', () => {
 test('index.html uses the vendored three importmap + module app', () => {
   const html = readFileSync(join(root, 'index.html'), 'utf8');
   assert.match(html, /<script type="importmap">\{"imports":\{"three":"\.\/vendor\/three\/three\.module\.js"\}\}<\/script>/);
-  assert.match(html, /<script type="module" src="\.\/src\/app\.js"><\/script>/);
+  assert.match(html, /<script type="module" src="\.\/src\/app\.js(?:\?v=[\w.-]+)?"><\/script>/);
 });
 
 test('mergeBoxGeometries produces one indexed geometry with position/normal/color', () => {
@@ -66,8 +66,11 @@ test('M4 whiteboard uses real tasks/nodes without || 1 fallback and M5 sw.js byp
   assert.match(swSrc, /\/public\/office/);
   assert.match(swSrc, /searchParams\.has\('k'\)/);
   assert.match(swSrc, /dashboard\.html/);
-  assert.match(swSrc, /vp3d-next-m6-v3/);
+  assert.match(swSrc, /vp3d-next-m6-v4/);
   assert.match(swSrc, /isShellDoc/);
+  assert.match(swSrc, /cache:\s*'no-cache'/);
+  const headersSrc = readFileSync(join(root, '_headers'), 'utf8');
+  assert.doesNotMatch(headersSrc, /\/src\/\*[\s\S]{0,80}max-age=3600/);
   const appSrc = readFileSync(join(root, 'src/app.js'), 'utf8');
   assert.match(appSrc, /setEventMode\('auto',\s*false\)/);
   const idxHtml = readFileSync(join(root, 'index.html'), 'utf8');
