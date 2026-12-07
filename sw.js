@@ -1,4 +1,4 @@
-const CACHE = 'vp3d-next-m6-v2';
+const CACHE = 'vp3d-next-m6-v3';
 const SHELL = ['./', './index.html', './lite.html', './dashboard.html', './styles.css', './manifest.webmanifest', './assets/icon.svg', './assets/avatars/manifest.json'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting()));

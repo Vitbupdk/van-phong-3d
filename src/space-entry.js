@@ -23,9 +23,10 @@ root.classList.add('vp3d','vp3d-space');
 const status = h('span',{ class:'vp3d-muted vp3d-status' },'Đang tải…');
 const badge = h('span',{ class:`vp3d-pill is-${demo?'demo':'public'}` },demo?'DEMO':'TRỰC TIẾP');
 const refreshBtn = h('button',{ type:'button',class:'vp3d-btn' },'↻');
+const lightBtn = h('button',{ type:'button',class:'vp3d-btn is-light-on',title:'Bật/tắt đèn văn phòng 3D' },'💡 Đèn: Sáng');
 const dashBtn = h('button',{ type:'button',class:'vp3d-btn',title:'Mở Dashboard' },'📊');
 const liteLink = h('a',{ class:'vp3d-btn',href:options.liteUrl || appUrl,target:options.liteUrl?null:'_blank',rel:options.liteUrl?null:'noopener' },options.liteUrl?'Danh sách':'Mở PWA');
-const bar = h('header',{ class:'vp3d-topbar' },h('strong',{ class:'vp3d-brand' },title),badge,status,h('span',{ class:'vp3d-actions' },dashBtn,refreshBtn,liteLink));
+const bar = h('header',{ class:'vp3d-topbar' },h('strong',{ class:'vp3d-brand' },title),badge,status,h('span',{ class:'vp3d-actions' },lightBtn,dashBtn,refreshBtn,liteLink));
 const stale = h('div',{ class:'vp3d-stale',role:'alert',hidden:true });
 const andon = h('div',{ class:'vp3d-andon',hidden:true });
 const office = h('div',{ class:'vp3d-office' });
@@ -46,9 +47,10 @@ const dash = createDashboardController({
 });
 const view = createOfficeView({
  root: office,view: options.view || '3d',perf: options.perf === true,
- timeMode: options.timeMode || 'auto',camPreset: options.camPreset || 'wide',
+ timeMode: options.timeMode || 'day',camPreset: options.camPreset || 'wide',
  eventMode: options.eventMode || 'auto',manifest,onSelectAgent: (id) => select(id),
  onOpenBoard: (boardId) => dash.open(boardId === 'noticeboard' ? 'alerts' : 'overview'),
+ onTimeChange: (_m,night) => { lightBtn.textContent = night ? '💡 Bật đèn' : '💡 Đèn: Sáng';lightBtn.classList.toggle('is-light-cta',night);lightBtn.classList.toggle('is-light-on',!night);},
 });
 function render() {
  if (raw) data = normalizeBoardData(raw,{ mode:'public',isLive:!demo,disconnected,fromCache,error });
@@ -82,6 +84,8 @@ const onRefresh = () => load(true);
 const onOff = () => { if (!demo) { disconnected = true;error = 'Mất kết nối mạng';render();} };
 const onOn = () => { if (!demo) load(true);};
 const onOpenDash = () => dash.open('overview');
+const onLight = () => { const next = view.getTimeMode().night ? 'day' : 'night';view.setTimeMode(next,false);};
+lightBtn.addEventListener('click',onLight);
 dashBtn.addEventListener('click',onOpenDash);
 refreshBtn.addEventListener('click',onRefresh);
 addEventListener('offline',onOff);addEventListener('online',onOn);
@@ -91,7 +95,7 @@ return {
  refresh: onRefresh,setView: (v) => view.setView(v),togglePerf: (v) => view.togglePerf(v),
  openDashboard: (t = 'overview') => dash.open(t),
  getMetrics: () => view.getMetrics(),getState: () => ({ demo,disconnected,fromCache,error,dataAgeSec: data?.dataAgeSec ?? null }),
- destroy() { poller.stop();dashBtn.removeEventListener('click',onOpenDash);refreshBtn.removeEventListener('click',onRefresh);removeEventListener('offline',onOff);removeEventListener('online',onOn);dash.destroy();view.destroy();root.replaceChildren();root.classList.remove('vp3d','vp3d-space');},
+ destroy() { poller.stop();lightBtn.removeEventListener('click',onLight);dashBtn.removeEventListener('click',onOpenDash);refreshBtn.removeEventListener('click',onRefresh);removeEventListener('offline',onOff);removeEventListener('online',onOn);dash.destroy();view.destroy();root.replaceChildren();root.classList.remove('vp3d','vp3d-space');},
 };
 }
 const api = { mount,version: VERSION };

@@ -13,6 +13,8 @@
 .vp3d-btn{display:inline-flex;align-items:center;min-height:32px;padding:3px 9px;border:1px solid rgba(148,163,184,.35);border-radius:9px;background:rgba(30,41,59,.85);color:#f8fafc;cursor:pointer;text-decoration:none;font-size:12.5px}
 .vp3d-btn:hover{border-color:#7dd3fc}
 .vp3d-btn[aria-pressed=true],.vp3d-btn.is-primary{background:linear-gradient(135deg,#0ea5e9,#6366f1);border-color:transparent;color:#fff}
+.vp3d-btn.is-light-on{background:linear-gradient(135deg,#f59e0b,#eab308);border-color:transparent;color:#0f172a;font-weight:700}
+.vp3d-btn.is-light-cta{background:rgba(245,158,11,.22);border-color:#fbbf24;color:#fef08a;font-weight:700}
 .vp3d-pill{padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:700;background:#475569;color:#fff;letter-spacing:.3px}
 .vp3d-pill.is-demo{background:linear-gradient(135deg,#ec4899,#8b5cf6)}.vp3d-pill.is-public{background:#0284c7}.vp3d-pill.is-boss{background:#16a34a}.vp3d-pill.is-offline{background:#dc2626}
 .vp3d-stale{padding:5px 12px;background:#fef3c7;color:#92400e;font-weight:600;font-size:12.5px}

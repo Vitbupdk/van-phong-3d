@@ -5,7 +5,7 @@ import { createOfficeView,VIEWS } from './office-view.js';
 import { renderStale,renderAndon,renderRoster,renderDrawer } from './ui-parts.js';
 import { createDashboardController } from './dashboard.js';
 import { formatAge } from './perf-hud.js';
-const LS = { key:'vp3d.officeKey',api:'vp3d.officeApi',view:'vp3d.view',auth:'vp3d.authMode' };
+const LS = { key:'vp3d.officeKey',api:'vp3d.officeApi',view:'vp3d.view',auth:'vp3d.authMode',time:'vp3d.timeMode' };
 const st = {
  g: (k) => { try { return localStorage.getItem(k) || '';} catch { return '';} },
  s: (k,v) => { try { v ? localStorage.setItem(k,v) : localStorage.removeItem(k);} catch {} },
@@ -38,11 +38,21 @@ const dash = createDashboardController({
  onSelectAgent: (id) => { dash.close();select(id);view.focusAgent(id,false);},
  onRefresh: () => load(false,true),
 });
+const initTime = p.get('time') || st.g(LS.time) || 'day';
+const lightBtn = $('lightBtn');
+const syncLightBtn = (night) => {
+ if (!lightBtn) return;
+ lightBtn.textContent = night ? '💡 Bật đèn' : '💡 Đèn: Sáng';
+ lightBtn.setAttribute('aria-pressed',String(!night));
+ lightBtn.classList.toggle('is-light-cta',night);
+ lightBtn.classList.toggle('is-light-on',!night);
+};
 const view = createOfficeView({
  root: $('office'),view: startView,perf: p.get('perf') === '1',
- timeMode: p.get('time') || 'auto',camPreset: p.get('cam') || 'wide',eventMode: p.get('event') || 'auto',manifest,
+ timeMode: initTime,camPreset: p.get('cam') || 'wide',eventMode: p.get('event') || 'auto',manifest,
  onSelectAgent: (id) => select(id),
  onOpenBoard: (boardId) => dash.open(boardId === 'noticeboard' ? 'alerts' : 'overview'),
+ onTimeChange: (m,night) => { if (m === 'day' || m === 'night') st.s(LS.time,m);syncLightBtn(night);},
  onViewChange: (v,r) => {
   for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed',String(b.dataset.view === v));
   if (r) $('status').textContent = `3D không khả dụng (${r}) — đã chuyển sang 2D.`;
@@ -92,6 +102,12 @@ $('cycleBtn').addEventListener('click',() => { cycling = !cycling;render();});
 $('nextBtn').addEventListener('click',() => { advDemo();raw = createDemoOfficeSnapshot(scenario);render();});
 $('refreshBtn').addEventListener('click',() => load(false,true));
 $('dashBtn')?.addEventListener('click',() => dash.open('overview'));
+lightBtn?.addEventListener('click',() => {
+ const next = view.getTimeMode().night ? 'day' : 'night';
+ st.s(LS.time,next);
+ view.setTimeMode(next,false);
+ syncLightBtn(next === 'night');
+});
 const dlg = $('authDialog');
 const stripDemoParam = () => {
  const u = new URLSearchParams(location.search);

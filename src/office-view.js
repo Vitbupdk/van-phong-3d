@@ -6,15 +6,15 @@ import { renderFallbackView } from './fallback-view.js';
 export const VIEWS = ['3d','2d','text'];
 const CAM_CYCLE = ['wide','close','life3b','pantry','highfive'];
 export function createOfficeView({
- root,view = '3d',perf = false,timeMode = 'auto',camPreset = 'wide',
- eventMode = 'auto',manifest,onSelectAgent,onOpenBoard,onViewChange,
+ root,view = '3d',perf = false,timeMode = 'day',camPreset = 'wide',
+ eventMode = 'auto',manifest,onSelectAgent,onOpenBoard,onTimeChange,onViewChange,
 } = {}) {
  const stage = h('div',{ class: 'vp3d-stage' });
  const btn = (label,title,fn) => h('button',{ type: 'button',class: 'vp3d-ctl',title,'aria-label': title,onclick: fn },label);
  let camIdx = Math.max(0,CAM_CYCLE.indexOf(camPreset));
  let curTime = timeMode;
  let curEvent = eventMode;
- const timeBtn = btn('☼','Đổi sáng / tối (lightmap Cycles ngày ↔ đêm)',() => {
+ const timeBtn = btn('🌙','Tắt đèn (chế độ đêm)',() => {
   const info = scene?.getTimeMode?.();
   curTime = info?.night ? 'day' : 'night';
   scene?.setTimeMode(curTime,false);
@@ -68,7 +68,7 @@ export function createOfficeView({
     camPreset: CAM_CYCLE[camIdx],eventMode: curEvent,
     onSelectAgent: select,
     onOpenBoard,
-    onTimeChange: (_m,night) => { timeBtn.textContent = night ? '☾' : '☼';viewport.dataset.theme = night ? 'night' : 'day';},
+    onTimeChange: (m,night) => { timeBtn.textContent = night ? '💡' : '🌙';timeBtn.title = night ? 'Bật đèn sáng' : 'Tắt đèn (chế độ đêm)';viewport.dataset.theme = night ? 'night' : 'day';onTimeChange?.(m,night);},
     onEventChange: (ev) => syncEvtBtns(ev),
     onFallback: (r) => { reason = r;scene = null;setView('2d');},
     });
@@ -103,6 +103,7 @@ export function createOfficeView({
   projectWorldPoint(x,y,z) { return scene?.projectWorldPoint?.(x,y,z) || null;},
   setCameraPreset(name,instant) { scene?.setCameraPreset(name,instant);},
   setTimeMode(m,instant) { curTime = m;scene?.setTimeMode(m,instant);},
+  getTimeMode: () => scene?.getTimeMode?.() || { mode: curTime,night: curTime === 'night' },
   setEventMode,togglePerf,
   getMetrics: () => scene?.getMetrics() || null,
   destroy() { scene?.destroy();hud.destroy();viewport.remove();},

@@ -100,7 +100,7 @@ uniforms: { tDay: { value: tDay },tNight: { value: tNight },uNight },
 vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
 fragmentShader: `uniform sampler2D tDay,tNight;uniform float uNight;varying vec2 vUv;void main(){
       vec3 d=pow(max(texture2D(tDay,vUv).rgb,vec3(0.)),vec3(2.2))*vec3(1.0,1.0,0.99);
-      vec3 n=pow(max(texture2D(tNight,vUv).rgb,vec3(0.)),vec3(2.2))*vec3(1.22,1.16,1.08);
+      vec3 n=pow(max(texture2D(tNight,vUv).rgb,vec3(0.)),vec3(2.2))*vec3(1.62,1.54,1.42)+vec3(0.035,0.032,0.028);
       vec3 c=mix(d,n,uNight);float l=dot(c,vec3(.299,.587,.114));
       gl_FragColor=vec4(max(mix(vec3(l),c,mix(1.00,0.92,uNight)),vec3(0.)),1.);
       #include <colorspace_fragment>

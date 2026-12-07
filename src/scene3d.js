@@ -254,13 +254,13 @@ scene.background.copy(bgDay).lerp(bgNight,nb);
 scene.fog.color.copy(scene.background);
 hemi.color.set(0xfcfbf8).lerp(new T.Color(0x9cb0d4),nb);
 hemi.groundColor.set(0x9b958c).lerp(new T.Color(0x5c442c),nb);
-hemi.intensity = 1.18 - nb * 0.44;
+hemi.intensity = 1.26 - nb * 0.18;
 key.color.set(0xfff7ec).lerp(new T.Color(0xffc880),nb);
-key.intensity = 1.72 - nb * 0.14;
+key.intensity = 1.80 - nb * 0.08;
 rim.color.set(0xe0eeff).lerp(new T.Color(0x9ec0f2),nb);
-rim.intensity = 0.96 - nb * 0.08;
+rim.intensity = 1.04 - nb * 0.04;
 rim2.color.set(0xfff0dc).lerp(new T.Color(0xffcf94),nb);
-rim2.intensity = 0.56 - nb * 0.12;
+rim2.intensity = 0.66 - nb * 0.06;
 if (bloom) { bloom.strength = 0.07 + nb * 0.16;bloom.threshold = 0.96 - nb * 0.10;}
 if (vigPass) vigPass.uniforms.uNight.value = nb;
 }

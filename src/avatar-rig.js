@@ -80,7 +80,7 @@ const m = (isHair || isEye)
 if (map) {
 m.emissive.set(isSkin ? 0xffe4d0 : 0xffffff);
 m.emissiveMap = map;
-m.emissiveIntensity = isEye ? 0.24 : isSkin ? 0.09 : isHair ? 0.07 : 0.05;
+m.emissiveIntensity = isEye ? 0.28 : isSkin ? 0.16 : isHair ? 0.12 : 0.09;
 }
 m.userData.base = { em: m.emissiveIntensity,col: m.color.clone(),tr: m.transparent,dw: m.depthWrite,op: 1 };
 return m;
@@ -104,7 +104,7 @@ meta,root,isLoaded: () => true,
 updateLabel: (s,c,n) => label.update(meta,s || STATE_LABELS[meta.state] || '',c || meta.color,n),
 updatePose({ state = 'idle',t = 0,dt = 0.016,amp = 1,camDist = 12,showLabel = false,nightBlend = 0,labelSub = null }) {
 const col = STATE_COLORS[state] || meta.color;const off = state === 'offline';
-rm.color.set(off ? '#475569' : col);sm.color.set(off ? '#334155' : '#ffffff');
+rm.color.set(off ? '#64748b' : col);sm.color.set(off ? '#94a3b8' : '#ffffff');
 phG.position.y = 1.24 + (off ? 0 : sin(t * 2.2) * 0.028 * amp);
 led.scale.setScalar(1 + (off ? 0 : sin(t * 3.8) * 0.14 * amp));
 label.mat.opacity += ((showLabel ? 1 : 0) - label.mat.opacity) * min(1,dt * 10);
@@ -190,11 +190,11 @@ if (!rig || off === lastOff) return;
 lastOff = off;
 for (const m of rig.mats) {
 const b = m.userData.base;
-m.color.copy(off ? new T.Color(0x64748b) : b.col);
-m.emissiveIntensity = off ? 0.01 : b.em;
-m.transparent = off ? true : b.tr;
-m.opacity = off ? 0.46 : b.op;
-m.depthWrite = off ? false : b.dw;m.needsUpdate = true;
+m.color.copy(off ? new T.Color(0xcbd5e1) : b.col);
+m.emissiveIntensity = off ? Math.max(0.08,b.em * 0.75) : b.em;
+m.transparent = b.tr;
+m.opacity = b.op;
+m.depthWrite = b.dw;m.needsUpdate = true;
 }
 };
 const ar = meta.agent_id === 'AntiWork' ? 1.33 : 1.38;
