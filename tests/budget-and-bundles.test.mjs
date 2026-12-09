@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { verifyProject, UI_BUDGET_BYTES, UI_GZIP_BUDGET_BYTES } from '../scripts/check-budget.mjs';
 import { mergeBoxGeometries } from '../src/geometry-batch.js';
+import { handleOfficeProxy, handleBoardPublicJs } from '../scripts/cf-pages-proxy.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const r = verifyProject(root);
@@ -23,10 +24,19 @@ test('UI source stays under NEXT budget (192 KB raw / 72 KB gzip)', () => {
 });
 
 test('classic bundles exist, are IIFE, non-empty', () => {
-  for (const f of ['dist/probe-3d-s8.bundle.js', 'dist/vp3d-space.bundle.js']) {
+  for (const f of ['dist/probe-3d-s8.bundle.js', 'dist/vp3d-space.bundle.js', 'dist/vp3d-s1.bundle.js']) {
     assert.ok(r.bundleSizes[f] > 1000, f);
-    assert.doesNotMatch(readFileSync(join(root, f), 'utf8'), /^\s*(import|export)\s/m);
+    const code = readFileSync(join(root, f), 'utf8');
+    assert.doesNotMatch(code, /^\s*(import|export)\s/m);
+    if (f !== 'dist/probe-3d-s8.bundle.js') {
+      assert.doesNotMatch(code, /workers\.dev/i, `${f} must not embed workers.dev`);
+      assert.doesNotMatch(code, /<iframe|type=["']?module/i, `${f} must not embed iframe/module`);
+    }
   }
+  const s1Code = readFileSync(join(root, 'dist/vp3d-s1.bundle.js'), 'utf8');
+  assert.match(s1Code, /MuseS1Dash/);
+  const s8Code = readFileSync(join(root, 'dist/vp3d-space.bundle.js'), 'utf8');
+  assert.match(s8Code, /MuseVP3D/);
 });
 
 test('probe-3d-s8.html is a single classic script page', () => {
@@ -63,6 +73,7 @@ test('M4 whiteboard uses real tasks/nodes without || 1 fallback and M5 sw.js byp
   assert.match(officeSrc, /data\?\.nodes/);
   assert.match(officeSrc, /data\?\.tasks\?\.length/);
   const swSrc = readFileSync(join(root, 'sw.js'), 'utf8');
+  assert.match(swSrc, /startsWith\('\/api\/'\)/);
   assert.match(swSrc, /\/public\/office/);
   assert.match(swSrc, /searchParams\.has\('k'\)/);
   assert.match(swSrc, /dashboard\.html/);
@@ -82,4 +93,65 @@ test('M4 whiteboard uses real tasks/nodes without || 1 fallback and M5 sw.js byp
   const dashHtml = readFileSync(join(root, '.pages-dist/dashboard.html'), 'utf8');
   assert.doesNotMatch(dashHtml, /three\.module|GLTFLoader|DRACOLoader/);
   assert.match(dashHtml, /createDashboardController/);
+});
+
+test('Pages Functions handlers proxy /api/office and /api/(v2/)?board-public.js safely without leaking secrets', async () => {
+  const secretCore = 'https://core.example.workers.dev';
+  const env = { NEXT_CORE_URL: secretCore, BOSS_PIN: '4242' };
+  let lastCall = null;
+  const fakeFetch = async (url, init) => {
+    lastCall = { url, init };
+    return new Response(JSON.stringify({
+      version: 'next-1',
+      at: 1_800_000_000_000,
+      agents: [{ id: 'Bep', role: 'coord', state: 'working', taskRef: 'T-12', prompt: 'SECRET_PROMPT' }],
+      nodes: [{ id: 'pc', label: 'PC nhà', state: 'ok', lastSeen: 1_800_000_000_000 }],
+      tasks: [{ ref: 'T-12', kind: 'PM', stage: 'maker', pmStatus: 'in_progress', title: 'SECRET_TITLE' }],
+      alerts: [],
+    }), { status: 200, headers: { 'content-type': 'application/json', etag: '"e1"' } });
+  };
+
+  // 1. CORS preflight
+  const pre = await handleOfficeProxy({ request: new Request('https://van-phong-3d.pages.dev/api/office', { method: 'OPTIONS' }), env, fetchImpl: fakeFetch });
+  assert.equal(pre.status, 204);
+  assert.equal(pre.headers.get('Access-Control-Allow-Origin'), '*');
+
+  // 2. /api/office?k=...
+  const rOff = await handleOfficeProxy({ request: new Request('https://van-phong-3d.pages.dev/api/office?k=key-123'), env, fetchImpl: fakeFetch });
+  assert.equal(rOff.status, 200);
+  assert.equal(lastCall.url, `${secretCore}/public/office`);
+  assert.equal(lastCall.init.headers['X-Office-Key'], 'key-123');
+  assert.equal(rOff.headers.get('Access-Control-Allow-Origin'), '*');
+  assert.equal(rOff.headers.get('Cache-Control'), 'public, max-age=15');
+  const offBody = await rOff.text();
+  assert.doesNotMatch(offBody, /workers\.dev|SECRET_PROMPT|SECRET_TITLE|key-123|4242/);
+  const offJson = JSON.parse(offBody);
+  assert.equal(offJson.tasks[0].pmStatus, 'in_progress');
+
+  // 3. Missing NEXT_CORE_URL -> 503
+  const rMissing = await handleOfficeProxy({ request: new Request('https://van-phong-3d.pages.dev/api/office'), env: {}, fetchImpl: fakeFetch });
+  assert.equal(rMissing.status, 503);
+
+  // 4. /api/board-public.js with safe ?cb= and invalid ?cb=
+  const rJs = await handleBoardPublicJs({ request: new Request('https://van-phong-3d.pages.dev/api/board-public.js?k=key-123&cb=MuseCb.onLoad'), env, fetchImpl: fakeFetch });
+  assert.equal(rJs.status, 200);
+  assert.match(rJs.headers.get('Content-Type') || '', /application\/javascript/);
+  const jsBody = await rJs.text();
+  assert.match(jsBody, /^window\.__MUSE_BOARD__=/);
+  assert.match(jsBody, /window\.__MUSE_V2_BOARD__=window\.__MUSE_BOARD__/);
+  assert.match(jsBody, /if\(typeof MuseCb\.onLoad==="function"\)MuseCb\.onLoad\(window\.__MUSE_BOARD__\);$/);
+  assert.doesNotMatch(jsBody, /workers\.dev|SECRET_PROMPT|SECRET_TITLE|4242/);
+
+  const rUnsafeCb = await handleBoardPublicJs({ request: new Request('https://van-phong-3d.pages.dev/api/v2/board-public.js?k=key-123&cb=alert(1)//'), env, fetchImpl: fakeFetch });
+  assert.equal(rUnsafeCb.status, 200);
+  const unsafeBody = await rUnsafeCb.text();
+  assert.doesNotMatch(unsafeBody, /alert\(1\)/);
+
+  // 5. Optional 4-digit PIN gate
+  const rBadPin = await handleBoardPublicJs({ request: new Request('https://van-phong-3d.pages.dev/api/board-public.js?k=key-123&pin=9999'), env, fetchImpl: fakeFetch });
+  assert.equal(rBadPin.status, 403);
+  assert.doesNotMatch(await rBadPin.text(), /4242/);
+  const rGoodPin = await handleBoardPublicJs({ request: new Request('https://van-phong-3d.pages.dev/api/board-public.js?k=key-123&pin=4242'), env, fetchImpl: fakeFetch });
+  assert.equal(rGoodPin.status, 200);
+  assert.equal(rGoodPin.headers.get('Cache-Control'), 'no-store');
 });

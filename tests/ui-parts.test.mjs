@@ -253,3 +253,83 @@ test('filterDashboardTasks and dashboard UI support Wave 3 kinds, PM status, and
   assert.match(dashSrc, /🔥 <24h/);
   assert.match(dashSrc, /⏰ <48h/);
 });
+
+test('D2 filterDashboardTasks pmStatus, Kanban PM 4-status chips toggle, and Backlog/Health pill', () => {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const sample = [
+    { id: 'W3-F1', ref: 'W3-F1', kind: 'F', stage: 'maker', column: 'doing', pmStatus: 'not_started', assignee: 'U', qaResult: 'pending', updatedAtSec: nowSec - 10 },
+    { id: 'W3-PM1', ref: 'W3-PM1', kind: 'PM', stage: 'maker', column: 'doing', pmStatus: 'in_progress', assignee: 'Bup', qaResult: 'pending', updatedAtSec: nowSec - 20 },
+    { id: 'W3-PM2', ref: 'W3-PM2', kind: 'PM', stage: 'blocked', column: 'review_blocked', pmStatus: 'blocked', assignee: 'Aria', qaResult: 'pending', updatedAtSec: nowSec - 30 },
+    { id: 'W3-PM3', ref: 'W3-PM3', kind: 'PM', stage: 'done', column: 'done', pmStatus: 'done', assignee: 'Lumi', qaResult: 'ok', updatedAtSec: nowSec - 40 },
+    { id: 'W3-AUT1', ref: 'W3-AUT1', kind: 'AUT', stage: 'open', column: 'open', assignee: 'Vit', qaResult: 'pending', updatedAtSec: nowSec - 50 },
+  ];
+  assert.equal(filterDashboardTasks(sample, { pmStatus: 'not_started' }).length, 1);
+  assert.equal(filterDashboardTasks(sample, { pmStatus: 'in_progress' }).map((t) => t.id).join(','), 'W3-PM1');
+  assert.equal(filterDashboardTasks(sample, { pmStatus: 'blocked' }).map((t) => t.id).join(','), 'W3-PM2');
+  assert.equal(filterDashboardTasks(sample, { pmStatus: 'done' }).map((t) => t.id).join(','), 'W3-PM3');
+  assert.equal(filterDashboardTasks(sample, { pmStatus: 'ALL' }).length, 5);
+  assert.equal(filterDashboardTasks(sample, { pmStatus: 'unknown' }).length, 5);
+
+  withFakeDom((makeEl) => {
+    const container = makeEl();
+    const ctrl = createDashboardController({ container, mode: 'page' });
+    ctrl.setData({
+      version: 'next-1',
+      isLive: true,
+      disconnected: false,
+      stale: false,
+      qaFail: false,
+      counts: { open: 1, doing: 2, review_blocked: 1, done: 1, waitingApproval: 0, states: { working: 2, reviewing: 0, queued: 1 } },
+      agents: [],
+      nodes: [{ id: 'pc', label: 'PC nhà', state: 'ok', lastSeenAgeSec: 5 }, { id: 'mate20x', label: 'Mate 20X', state: 'ok', lastSeenAgeSec: 5 }],
+      tasks: sample,
+      alerts: [],
+      waitingApproval: [],
+    });
+    ctrl.open('overview');
+    const txt = flattenText(container);
+    // Backlog counts active non-done tasks (F:1, PM:2, AUT:1) + live health readiness
+    assert.match(txt, /Backlog 4 \(F:1 · PM:2 · AUT:1\) · Health: Sẵn sàng \(2\/2\)/);
+    assert.match(txt, /📋 PM \(4\):/);
+
+    const findBtns = (pred) => {
+      const out = [];
+      const walk = (n) => {
+        if (!n || typeof n !== 'object') return;
+        if (n.tagName === 'button' && pred(n)) out.push(n);
+        for (const c of n.children || []) walk(c);
+      };
+      walk(container);
+      return out;
+    };
+    const pmBtn = (k) => findBtns((b) => b.attrs['data-pm'] === k)[0];
+    assert.equal(pmBtn('ALL').attrs['aria-pressed'], 'true');
+    assert.equal(pmBtn('in_progress').attrs['aria-pressed'], 'false');
+
+    // Click in_progress chip -> filters cards to only #W3-PM1
+    pmBtn('in_progress').listeners.click();
+    assert.equal(pmBtn('in_progress').attrs['aria-pressed'], 'true');
+    assert.equal(pmBtn('ALL').attrs['aria-pressed'], 'false');
+    const filteredTxt = flattenText(container);
+    assert.match(filteredTxt, /#W3-PM1/);
+    assert.doesNotMatch(filteredTxt, /#W3-F1|#W3-PM2|#W3-PM3|#W3-AUT1/);
+
+    // Click active chip again -> resets to ALL
+    pmBtn('in_progress').listeners.click();
+    assert.equal(pmBtn('ALL').attrs['aria-pressed'], 'true');
+    const resetTxt = flattenText(container);
+    assert.match(resetTxt, /#W3-F1/);
+    assert.match(resetTxt, /#W3-PM2/);
+    assert.match(resetTxt, /#W3-AUT1/);
+
+    // When no PM tasks exist, PM bar is omitted
+    ctrl.setData({
+      version: 'next-1', isLive: false, disconnected: true, stale: true, qaFail: false,
+      counts: { open: 1, doing: 0, review_blocked: 0, done: 0, waitingApproval: 0, states: {} },
+      agents: [], nodes: [{ id: 'pc', label: 'PC nhà', state: 'down', lastSeenAgeSec: null }],
+      tasks: [{ id: 'X-1', ref: 'X-1', kind: 'EXT', stage: 'open', column: 'open' }], alerts: [], waitingApproval: [],
+    });
+    assert.equal(pmBtn('ALL'), undefined);
+    assert.match(flattenText(container), /Backlog 1 \(EXT:1\) · Health: Mất kết nối \(0\/1\)/);
+  });
+});

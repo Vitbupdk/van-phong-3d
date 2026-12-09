@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // NEXT stylized-realistic 9-zone / 10-agent / 8-state + Dashboard UI source gates (raw <= 192 KB, gzip <= 72 KB)
 export const UI_BUDGET_BYTES = 196_608;
 export const UI_GZIP_BUDGET_BYTES = 73_728;
-export const BUNDLES = ['dist/probe-3d-s8.bundle.js', 'dist/vp3d-space.bundle.js'];
+export const BUNDLES = ['dist/probe-3d-s8.bundle.js', 'dist/vp3d-space.bundle.js', 'dist/vp3d-s1.bundle.js'];
 export const LEGACY_FILES = [
   'probe-350-target.html', 'probe-350-target.js', 'probe-350-target.png',
   'probe-v2-target.html', 'probe-v2-target.js', 'probe-v2-target.png',

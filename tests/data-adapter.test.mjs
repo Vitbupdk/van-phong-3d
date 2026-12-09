@@ -141,6 +141,8 @@ test('buildOfficeUrl normalizes origin and rejects unsafe schemes', () => {
   assert.equal(buildOfficeUrl(''), DEFAULT_OFFICE_API);
   assert.equal(buildOfficeUrl('https://core.example/'), 'https://core.example/public/office');
   assert.equal(buildOfficeUrl('https://core.example/public/office'), 'https://core.example/public/office');
+  assert.equal(buildOfficeUrl('https://van-phong-3d.pages.dev/api/office'), 'https://van-phong-3d.pages.dev/api/office');
+  assert.equal(buildOfficeUrl('/api/office'), '/api/office');
   assert.equal(buildOfficeUrl('/public/office'), '/public/office');
   assert.throws(() => buildOfficeUrl('javascript:alert(1)'));
   assert.throws(() => buildOfficeUrl('file:///etc/passwd'));

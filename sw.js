@@ -10,7 +10,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const u = new URL(req.url);
-  if (u.origin !== self.location.origin || u.pathname.includes('/public/office') || u.searchParams.has('k')) return;
+  if (u.origin !== self.location.origin || u.pathname.startsWith('/api/') || u.pathname.includes('/public/office') || u.searchParams.has('k')) return;
   const isShellDoc = req.mode === 'navigate' || /\.(html|js|css|webmanifest)$/i.test(u.pathname) || u.pathname === '/';
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);

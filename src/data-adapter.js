@@ -27,7 +27,7 @@ export function buildOfficeUrl(apiUrl = DEFAULT_OFFICE_API) {
  const s = String(apiUrl || '').trim().replace(/\/+$/,'');
  if (!s) return DEFAULT_OFFICE_API;
  if (!/^(\/|https?:\/\/)/i.test(s)) throw new Error('URL API không hợp lệ');
- return /\/public\/office(\?|$)/i.test(s) || s.includes('?') ? s : `${s}/public/office`;
+ return /\/(?:public|api)\/office(\?|$)/i.test(s) || s.includes('?') ? s : `${s}/public/office`;
 }
 export function sanitizeOfficePayload(raw) {
  const d = obj(raw) || {};
