@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { renderDrawer, renderStale } from '../src/ui-parts.js';
 import { renderFallbackView } from '../src/fallback-view.js';
 import { createDemoOfficeSnapshot, normalizeBoardData } from '../src/data-adapter.js';
-import { createDashboardController, filterDashboardTasks } from '../src/dashboard.js';
+import { createDashboardController, filterDashboardTasks, sortDashboardTasks } from '../src/dashboard.js';
 
 function withFakeDom(fn) {
   const prevDoc = globalThis.document;
@@ -226,15 +226,24 @@ test('filterDashboardTasks and createDashboardController support KPI, Kanban, Ag
 });
 
 test('filterDashboardTasks and dashboard UI support Wave 3 kinds, PM status, and deadline badges', () => {
+  const nowSec = Math.floor(Date.now() / 1000);
   const sample = [
-    { id: 'W3-F1', ref: 'W3-F1', kind: 'F', stage: 'maker', pmStatus: 'planned', assignee: 'An', qaResult: 'pending' },
-    { id: 'W3-PM1', ref: 'W3-PM1', kind: 'PM', stage: 'maker', pmStatus: 'active', assignee: 'Binh', qaResult: 'pending' },
-    { id: 'W3-AUT1', ref: 'W3-AUT1', kind: 'AUT', stage: 'open', assignee: 'Chi', qaResult: 'pending' },
+    { id: 'W3-F1', ref: 'W3-F1', kind: 'F', stage: 'maker', pmStatus: 'not_started', assignee: 'An', qaResult: 'pending', updatedAtSec: nowSec - 10 },
+    { id: 'W3-PM1', ref: 'W3-PM1', kind: 'PM', stage: 'maker', pmStatus: 'in_progress', assignee: 'Binh', qaResult: 'pending', deadlineAtSec: nowSec + 3600, updatedAtSec: nowSec - 30 },
+    { id: 'W3-AUT1', ref: 'W3-AUT1', kind: 'AUT', stage: 'open', assignee: 'Chi', qaResult: 'pending', deadlineAtSec: nowSec - 120, updatedAtSec: nowSec - 60 },
+    { id: 'W3-QA1', ref: 'W3-QA1', kind: 'RES', stage: 'qa', assignee: 'Dung', qaFail: true, qaResult: 'fail', updatedAtSec: nowSec - 5 },
+    { id: 'W3-S48', ref: 'W3-S48', kind: 'OPS', stage: 'maker', assignee: 'Em', deadlineAtSec: nowSec + 120_000, updatedAtSec: nowSec - 2 },
   ];
   assert.equal(filterDashboardTasks(sample, { kind: 'PM' }).length, 1);
   assert.equal(filterDashboardTasks(sample, { kind: 'F' }).length, 1);
-  assert.equal(filterDashboardTasks(sample, { query: 'planned' }).length, 1);
+  assert.equal(filterDashboardTasks(sample, { query: 'not_started' }).length, 1);
   assert.equal(filterDashboardTasks(sample, { kind: 'AUT' }).length, 1);
+
+  const riskOnly = filterDashboardTasks(sample, { onlyRisk: true, nowSec });
+  assert.deepEqual(riskOnly.map((t) => t.id), ['W3-PM1', 'W3-AUT1', 'W3-QA1', 'W3-S48']);
+
+  const sorted = sortDashboardTasks(sample, nowSec);
+  assert.deepEqual(sorted.map((t) => t.id), ['W3-AUT1', 'W3-PM1', 'W3-S48', 'W3-QA1', 'W3-F1']);
 
   const root = join(dirname(fileURLToPath(import.meta.url)), '..');
   const dashSrc = readFileSync(join(root, 'src/dashboard.js'), 'utf8');

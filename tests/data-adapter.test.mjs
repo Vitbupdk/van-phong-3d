@@ -314,7 +314,8 @@ test('sanitizeOfficePayload & normalizeBoardData support Wave 3 kinds, deadlineA
     version: 'next-1',
     agents: [],
     tasks: [
-      { ref: 'W3-PM1', kind: 'PM', stage: 'maker', owner: 'An', pmStatus: 'active', deadlineAt: dlSoon, updatedAt: Date.now() },
+      { ref: 'W3-PM1', kind: 'PM', stage: 'maker', owner: 'An', pmStatus: 'in_progress', deadlineAt: dlSoon, updatedAt: Date.now() },
+      { ref: 'W3-PM2', kind: 'PM', stage: 'open', owner: 'Binh', pmStatus: 'not_started', updatedAt: Date.now() },
       { ref: 'W3-BAD', kind: 'PRO', stage: 'open', pmStatus: 'invalid_pm', updatedAt: Date.now() },
     ],
     alerts: [
@@ -323,15 +324,17 @@ test('sanitizeOfficePayload & normalizeBoardData support Wave 3 kinds, deadlineA
     ],
   });
   assert.equal(clean.tasks[0].kind, 'PM');
-  assert.equal(clean.tasks[0].pmStatus, 'active');
+  assert.equal(clean.tasks[0].pmStatus, 'in_progress');
   assert.equal(clean.tasks[0].deadlineAt, dlSoon);
-  assert.equal(clean.tasks[1].kind, 'PRO');
-  assert.equal(clean.tasks[1].pmStatus, undefined);
+  assert.equal(clean.tasks[1].pmStatus, 'not_started');
+  assert.equal(clean.tasks[2].kind, 'PRO');
+  assert.equal(clean.tasks[2].pmStatus, undefined);
   assert.deepEqual(clean.alerts.map((a) => a.kind), ['deadline_soon', 'deadline_overdue']);
 
   const norm = normalizeBoardData(clean);
-  assert.equal(norm.tasks[0].pmStatus, 'active');
+  assert.equal(norm.tasks[0].pmStatus, 'in_progress');
   assert.equal(norm.tasks[0].deadlineAtSec, Math.floor(dlSoon / 1000));
-  assert.equal(norm.tasks[1].pmStatus, null);
-  assert.equal(norm.tasks[1].deadlineAtSec, 0);
+  assert.equal(norm.tasks[1].pmStatus, 'not_started');
+  assert.equal(norm.tasks[2].pmStatus, null);
+  assert.equal(norm.tasks[2].deadlineAtSec, 0);
 });

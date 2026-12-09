@@ -10,7 +10,7 @@ const httpErr = (r) => Object.assign(new Error(`HTTP ${r.status}`),{ status: r.s
 export const nowSeconds = () => floor(Date.now() / 1000);
 const VALID = new Set(AGENT_STATES);
 const KINDS = S('EXT RES OPS SYS F PM PER AUT PRO'),STAGES = S('open plan maker qa approval done blocked');
-const PM_ST = S('planned active done blocked');
+const PM_ST = S('not_started in_progress blocked done');
 const ROLES = S('coord maker qa eng remote watchdog'),QUOTAS = S('ok warn locked');
 const ALERTS = S('node_down qa_fail blocked quota_locked stale deadline_soon deadline_overdue alert');
 const REF_RE = /^[A-Za-z0-9_.:-]{1,24}$/;
