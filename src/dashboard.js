@@ -14,15 +14,18 @@ const TAB_LABELS = {
   agents: 'Đội 10 Agent',
   alerts: 'Cảnh báo & Node',
 };
-const KIND_FILTERS = ['ALL', 'EXT', 'RES', 'OPS', 'SYS'];
+const KIND_FILTERS = ['ALL', 'EXT', 'RES', 'OPS', 'SYS', 'F', 'PM', 'PER', 'AUT', 'PRO'];
 const ALBL = {
   node_down: 'Mất node',
   qa_fail: 'QA FAIL',
   blocked: 'Đang kẹt',
   quota_locked: 'Hết quota',
   stale: 'Hàng đợi cũ',
+  deadline_soon: 'Sắp hạn',
+  deadline_overdue: 'Quá hạn',
   alert: 'Cảnh báo',
 };
+const PM_LBL = { planned: 'Kế hoạch', active: 'Đang chạy', done: 'Xong', blocked: 'Kẹt' };
 const STAGE_LABELS = {
   open: 'Mở',
   plan: 'Lập KH',
@@ -41,9 +44,18 @@ export function filterDashboardTasks(tasks, { kind = 'ALL', query = '' } = {}) {
     if (!t) return false;
     if (k !== 'ALL' && String(t.kind || '').toUpperCase() !== k) return false;
     if (!q) return true;
-    const hay = `${t.ref || t.id || ''} ${t.kind || ''} ${t.stage || ''} ${t.assignee || ''} ${t.qa || ''} ${t.qaResult || ''}`.toLowerCase();
+    const hay = `${t.ref || t.id || ''} ${t.kind || ''} ${t.stage || ''} ${t.pmStatus || ''} ${t.assignee || ''} ${t.qa || ''} ${t.qaResult || ''}`.toLowerCase();
     return hay.includes(q);
   });
+}
+
+function deadlinePill(t) {
+  if (!t.deadlineAtSec || t.stage === 'done') return null;
+  const rem = t.deadlineAtSec - Math.floor(Date.now() / 1000);
+  if (rem <= 0) return h('span', { class: 'vp3d-badge is-fail' }, '🔴 Quá hạn');
+  if (rem <= 86400) return h('span', { class: 'vp3d-badge is-fail' }, '🔥 <24h');
+  if (rem <= 172800) return h('span', { class: 'vp3d-badge is-pending' }, '⏰ <48h');
+  return null;
 }
 
 function qaPill(t) {
@@ -198,12 +210,14 @@ export function createDashboardController({
 
   function renderKindButtons() {
     const tasks = data?.tasks || [];
-    const counts = { ALL: tasks.length, EXT: 0, RES: 0, OPS: 0, SYS: 0 };
+    const counts = { ALL: tasks.length };
+    for (const k of KIND_FILTERS) if (k !== 'ALL') counts[k] = 0;
     for (const t of tasks) {
       const k = String(t.kind || 'OPS').toUpperCase();
       if (counts[k] !== undefined) counts[k] += 1;
     }
-    kindBox.replaceChildren(...KIND_FILTERS.map((k) => h('button', {
+    const vis = KIND_FILTERS.filter((k) => k === 'ALL' || k === 'EXT' || k === 'RES' || k === 'OPS' || k === 'SYS' || counts[k] > 0 || kindFilter === k);
+    kindBox.replaceChildren(...vis.map((k) => h('button', {
       type: 'button',
       class: 'vp3d-fchip',
       'aria-pressed': String(kindFilter === k),
@@ -240,6 +254,8 @@ export function createDashboardController({
           qaPill(t)),
         h('div', { class: 'vp3d-dash-tcard-mid' },
           h('span', { class: 'vp3d-dash-stage' }, STAGE_LABELS[t.stage] || t.stage || colKey),
+          deadlinePill(t),
+          t.pmStatus ? h('span', { class: 'vp3d-badge is-claim' }, `PM:${PM_LBL[t.pmStatus] || t.pmStatus}`) : null,
           t.updatedAtSec ? h('small', { class: 'vp3d-muted' }, `${formatAge(Math.max(0, Math.floor(Date.now() / 1000) - t.updatedAtSec))} trước`) : null),
         h('div', { class: 'vp3d-dash-tcard-foot' },
           t.assignee ? h('button', {

@@ -224,3 +224,23 @@ test('filterDashboardTasks and createDashboardController support KPI, Kanban, Ag
   assert.match(officeSrc, /boardId:\s*'noticeboard'/);
   assert.match(sceneSrc, /onOpenBoard\?\.\(hit\.boardId\)/);
 });
+
+test('filterDashboardTasks and dashboard UI support Wave 3 kinds, PM status, and deadline badges', () => {
+  const sample = [
+    { id: 'W3-F1', ref: 'W3-F1', kind: 'F', stage: 'maker', pmStatus: 'planned', assignee: 'An', qaResult: 'pending' },
+    { id: 'W3-PM1', ref: 'W3-PM1', kind: 'PM', stage: 'maker', pmStatus: 'active', assignee: 'Binh', qaResult: 'pending' },
+    { id: 'W3-AUT1', ref: 'W3-AUT1', kind: 'AUT', stage: 'open', assignee: 'Chi', qaResult: 'pending' },
+  ];
+  assert.equal(filterDashboardTasks(sample, { kind: 'PM' }).length, 1);
+  assert.equal(filterDashboardTasks(sample, { kind: 'F' }).length, 1);
+  assert.equal(filterDashboardTasks(sample, { query: 'planned' }).length, 1);
+  assert.equal(filterDashboardTasks(sample, { kind: 'AUT' }).length, 1);
+
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const dashSrc = readFileSync(join(root, 'src/dashboard.js'), 'utf8');
+  assert.match(dashSrc, /deadline_overdue:\s*'Quá hạn'/);
+  assert.match(dashSrc, /deadline_soon:\s*'Sắp hạn'/);
+  assert.match(dashSrc, /🔴 Quá hạn/);
+  assert.match(dashSrc, /🔥 <24h/);
+  assert.match(dashSrc, /⏰ <48h/);
+});

@@ -9,9 +9,10 @@ const base = (u) => (u || DEFAULT_HUB_URL).replace(/\/$/,'');
 const httpErr = (r) => Object.assign(new Error(`HTTP ${r.status}`),{ status: r.status });
 export const nowSeconds = () => floor(Date.now() / 1000);
 const VALID = new Set(AGENT_STATES);
-const KINDS = S('EXT RES OPS SYS'),STAGES = S('open plan maker qa approval done blocked');
+const KINDS = S('EXT RES OPS SYS F PM PER AUT PRO'),STAGES = S('open plan maker qa approval done blocked');
+const PM_ST = S('planned active done blocked');
 const ROLES = S('coord maker qa eng remote watchdog'),QUOTAS = S('ok warn locked');
-const ALERTS = S('node_down qa_fail blocked quota_locked stale alert');
+const ALERTS = S('node_down qa_fail blocked quota_locked stale deadline_soon deadline_overdue alert');
 const REF_RE = /^[A-Za-z0-9_.:-]{1,24}$/;
 const obj = (v) => (v && typeof v === 'object' ? v : null);
 const arr = (v,n) => (Array.isArray(v) ? v.slice(0,n) : []);
@@ -45,10 +46,15 @@ export function sanitizeOfficePayload(raw) {
  const tasks = arr(d.tasks,64).filter(obj).map((t) => {
   const ref = sref(t.ref ?? t.id);if (!ref) return null;
   const st = String(t.state || '').toLowerCase();
+  const dl = ms(t.deadlineAt);
+  const pm = typeof t.pmStatus === 'string' && PM_ST.has(t.pmStatus.trim().toLowerCase()) ? t.pmStatus.trim().toLowerCase() : '';
   return {
    ref,kind: pick(KINDS,t.kind,'OPS',1),stage: pick(STAGES,t.stage,'maker'),
    ...(VALID.has(st) ? { state: st } : {}),owner: tok(t.owner),qa: tok(t.qa),
-   ...(/^(ok|fail|pending)$/.test(t.qaResult) ? { qaResult: t.qaResult } : {}),updatedAt: ms(t.updatedAt),
+   ...(/^(ok|fail|pending)$/.test(t.qaResult) ? { qaResult: t.qaResult } : {}),
+   ...(dl > 0 ? { deadlineAt: dl } : {}),
+   ...(pm ? { pmStatus: pm } : {}),
+   updatedAt: ms(t.updatedAt),
   };
  }).filter(Boolean);
  const alerts = arr(d.alerts,32).filter(obj).map((a) => {
@@ -231,7 +237,7 @@ export function normalizeBoardData(raw,{ mode = 'public',nowSec = nowSeconds(),i
  if (isNext) {
   for (const t of d.tasks) {
    const col = t.stage === 'open' ? 'open' : t.stage === 'done' ? 'done' : /qa|approval|blocked/.test(t.stage) || t.state === B ? 'review_blocked' : 'doing';
-   const it = { id: t.ref,ref: t.ref,kind: t.kind,stage: t.stage,title: `${t.kind} · ${t.stage}`,status: t.state || t.stage,assignee: t.owner || null,qa: t.qa || null,qaResult: t.qaResult || 'pending',verified_state: col === 'done' ? 'verified' : 'claimed',column: col,qaFail: t.qaResult === 'fail',andon: t.state === B || t.qaResult === 'fail',updatedAtSec: secOf(t.updatedAt) };
+   const it = { id: t.ref,ref: t.ref,kind: t.kind,stage: t.stage,title: `${t.kind} · ${t.stage}`,status: t.state || t.stage,assignee: t.owner || null,qa: t.qa || null,qaResult: t.qaResult || 'pending',verified_state: col === 'done' ? 'verified' : 'claimed',column: col,qaFail: t.qaResult === 'fail',andon: t.state === B || t.qaResult === 'fail',deadlineAtSec: t.deadlineAt ? secOf(t.deadlineAt) : 0,pmStatus: t.pmStatus || null,updatedAtSec: secOf(t.updatedAt) };
    tasksByColumn[col].push(it);tasks.push(it);
   }
  } else {
