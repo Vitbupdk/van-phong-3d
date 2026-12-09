@@ -10,8 +10,8 @@ const pagesDefaultsPlugin = {
   setup(b) {
     b.onLoad({ filter: /[\\/]src[\\/]constants\.js$/ }, (args) => {
       const contents = readFileSync(args.path, 'utf8')
-        .replace('https://muse-teamwork-v2-hub.muse-teamwork-v2.workers.dev', 'https://van-phong-3d.pages.dev')
-        .replace('https://muse-next-core.musenext-spike-7k3q.workers.dev/public/office', 'https://van-phong-3d.pages.dev/api/office');
+        .replace(/https:\/\/[^'"]+\.workers\.dev\/public\/office/g, 'https://van-phong-3d.pages.dev/api/office')
+        .replace(/https:\/\/[^'"]+\.workers\.dev/g, 'https://van-phong-3d.pages.dev');
       return { contents, loader: 'js' };
     });
   },
